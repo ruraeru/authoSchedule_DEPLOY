@@ -48,7 +48,7 @@ export default function CreateSchedule() {
           <label className="flex items-start gap-2.5 rounded-control border border-line-strong p-4">
             <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={prefill} onChange={(e) => setPrefill(e.target.checked)} />
             <span>
-              <span className="block text-sm font-semibold">직원 고정 근무 미리 넣기</span>
+              <span className="block text-sm font-bold">직원 고정 근무 미리 넣기</span>
               <span className="mt-0.5 block text-xs text-muted">
                 {fixed.length ? `${fixed.map((s) => s.name).join(', ')}님의 요일별 고정 근무를 한 달 내내 채워 둡니다.` : '고정 근무가 등록된 직원이 없습니다.'} 끄면 완전히 빈 근무표로 시작합니다.
               </span>

@@ -37,7 +37,7 @@ export default function MonthView({ schedule, staff, store, onDate }: { schedule
                 onClick={() => onDate(date)}
                 className="flex min-h-28 flex-col gap-1 border-r border-line p-1.5 text-left align-top last:border-r-0 hover:bg-bg/60"
               >
-                <span className={cx('text-xs font-semibold', isWeekendOrHoliday(date) && 'text-danger')}>{Number(date.slice(8))}</span>
+                <span className={cx('text-xs font-bold', isWeekendOrHoliday(date) && 'text-danger')}>{Number(date.slice(8))}</span>
                 {rows.map((r) => {
                   const here = shifts.filter((s) => s.partId === r.id);
                   if (!here.length) return null;

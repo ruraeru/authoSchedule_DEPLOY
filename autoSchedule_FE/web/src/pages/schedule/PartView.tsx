@@ -61,7 +61,7 @@ export default function PartView({ schedule, staff, store, problems, dates, onOp
                 )}
               />
               <div>
-                <div className="text-sm font-semibold">{r.title}</div>
+                <div className="text-sm font-bold">{r.title}</div>
                 <div className="text-micro text-muted">{r.sub}</div>
               </div>
             </div>

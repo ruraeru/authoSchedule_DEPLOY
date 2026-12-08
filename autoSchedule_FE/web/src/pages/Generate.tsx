@@ -39,7 +39,7 @@ export function Choice({ active, onClick, title, desc }: { active: boolean; onCl
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div>
-      <h2 className="mb-2.5 text-sm font-semibold">{title}</h2>
+      <h2 className="mb-2.5 text-sm font-bold">{title}</h2>
       {children}
     </div>
   );
@@ -83,7 +83,7 @@ export default function Generate() {
   if (gen.isPending)
     return (
       <Card className="mx-auto mt-10 max-w-md p-8">
-        <h1 className="text-lg font-semibold">AI가 근무표를 만들고 있어요</h1>
+        <h1 className="text-lg font-bold">AI가 근무표를 만들고 있어요</h1>
         <p className="mt-1 text-sm text-muted">{monthLabel(req.periodStart)} · 직원 {fullTime.length}명 · 알바생 {staff.length - fullTime.length}명 · 보통 1~2분 걸려요</p>
         <div className="mt-6">
           <div
@@ -94,7 +94,7 @@ export default function Generate() {
             aria-valuenow={Math.round(pct)}
             className="h-1.5 overflow-hidden rounded-full bg-brand-subtle"
           >
-            <div className="h-full rounded-full bg-ink transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
+            <div className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
           </div>
           <div className="mt-1.5 flex justify-between text-xs text-muted tabular-nums">
             <span>{Math.round(pct)}%</span>

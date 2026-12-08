@@ -58,7 +58,7 @@ export default function Settings() {
       />
       {(error || save.error) && <p className="rounded-control bg-danger-subtle px-4 py-3 text-sm text-danger">{error ?? save.error!.message}</p>}
       <Card className="min-w-0">
-        <h2 className="border-b border-line px-6 py-4 font-semibold">기본 정보</h2>
+        <h2 className="border-b border-line px-6 py-4 font-bold">기본 정보</h2>
         <dl className="grid grid-cols-1 items-center gap-x-4 gap-y-3 px-6 py-5 text-sm sm:grid-cols-[200px_1fr]">
           <InfoRows form={form} set={set} />
           <SizeRows form={form} set={set} staffCount={staff?.length ?? 0} />
