@@ -7,7 +7,7 @@ import lombok.Setter;
 
 import java.time.LocalTime;
 
-/** schema.sql: parts - 알바생용 고정 시간대(오픈/미들/마감 등) */
+/** parts - 알바생용 고정 시간대(오픈/미들/마감 등) */
 @Entity
 @Table(name = "parts")
 @Getter

@@ -11,7 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-/** schema.sql: workers - 직원(FULL_TIME) / 알바생(PART_TIME) */
+/** workers - 직원(FULL_TIME) / 알바생(PART_TIME) */
 @Entity
 @Table(name = "workers")
 @Getter

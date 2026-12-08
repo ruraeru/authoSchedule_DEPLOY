@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.LocalTime;
 
 /**
- * schema.sql: worker_availability
+ * worker_availability
  * 알바생: (요일, part) 한 행이 "그 요일에 근무 가능한 파트" 하나. 직원: (요일, start/end) 한 행이 그 요일의 고정 출퇴근.
  */
 @Entity

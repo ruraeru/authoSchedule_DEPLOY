@@ -7,7 +7,7 @@ import lombok.Setter;
 
 import java.time.LocalTime;
 
-/** schema.sql: store_hours - 매장 요일별 영업시간 */
+/** store_hours - 매장 요일별 영업시간 */
 @Entity
 @Table(name = "store_hours")
 @Getter

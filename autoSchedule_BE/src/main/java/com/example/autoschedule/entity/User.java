@@ -7,7 +7,7 @@ import lombok.Setter;
 
 import java.time.LocalDateTime;
 
-/** schema.sql: users */
+/** users */
 @Entity
 @Table(name = "users")
 @Getter

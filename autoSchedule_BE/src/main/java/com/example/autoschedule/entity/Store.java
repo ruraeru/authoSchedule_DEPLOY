@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** schema.sql: stores */
+/** stores */
 @Entity
 @Table(name = "stores")
 @Getter

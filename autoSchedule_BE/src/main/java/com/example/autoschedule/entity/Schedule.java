@@ -9,7 +9,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/** schema.sql: schedules - 매장별 월간 근무표 */
+/** schedules - 매장별 월간 근무표 */
 @Entity
 @Table(name = "schedules")
 @Getter

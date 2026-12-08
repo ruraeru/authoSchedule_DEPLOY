@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-autoschedule is a Spring Boot 4.1.1 web app (Java 17 toolchain, Gradle, group `com.example`). All code lives under `com.example.autoschedule` (entry point `AutoscheduleApplication`): `auth/` (email login, JWT), `controller`/`service`/`repository`/`entity`/`dto`, `ai/` (AI schedule generation). Tables: `users`, `stores`, `store_hours`, `store_demand`, `parts`, `workers`, `worker_availability`, `templates`, `schedules`, `shifts`. They are created by Hibernate from the entities; `src/main/resources/schema.sql` is an old schema that is not run against MySQL (Spring only runs it for embedded DBs).
+autoschedule is a Spring Boot 4.1.1 web app (Java 17 toolchain, Gradle, group `com.example`). All code lives under `com.example.autoschedule` (entry point `AutoscheduleApplication`): `auth/` (email login, JWT), `controller`/`service`/`repository`/`entity`/`dto`, `ai/` (AI schedule generation). Tables: `users`, `stores`, `store_hours`, `store_demand`, `parts`, `workers`, `worker_availability`, `templates`, `schedules`, `shifts`. They are created by Hibernate from the entities; there is no SQL schema file.
 
 The frontend is the sibling folder `../autoSchedule_FE` (React, `web/`). Its vite dev server proxies `/api` to localhost:8080, so cookies are same-origin.
 
@@ -34,7 +34,7 @@ Docker: `cp .env.example .env`, fill in `DB_ROOT_PASSWORD`, `DB_PASSWORD` and `J
 
 ### Local DB setup
 
-The project was renamed from MoneyBug to autoschedule, and the DB from `moneybug` to `autoschedule`. DB contents are not in git (only `schema.sql`, which is stale relative to the entities; JPA is the source of truth). On a fresh machine, create the DB once, and the tables are created on first start:
+The project was renamed from MoneyBug to autoschedule, and the DB from `moneybug` to `autoschedule`. DB contents are not in git; the JPA entities are the source of truth for the schema. On a fresh machine, create the DB once, and the tables are created on first start:
 
 `CREATE DATABASE IF NOT EXISTS autoschedule DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
 
