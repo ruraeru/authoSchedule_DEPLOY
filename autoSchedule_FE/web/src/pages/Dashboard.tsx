@@ -42,12 +42,21 @@ export default function Dashboard() {
   const weeks = weeksOf(dates);
   const week = weeks.find((w) => w.includes(today)) ?? weeks.find((w) => w.every(Boolean)) ?? weeks[0];
   const days = week.filter((d): d is string => d !== null);
+  const violations = v.issues.filter((i) => i.severity === 'error').length;
+  // 필요 인원에 못 미치는 날 수(S-01은 시간대마다 따로 나오므로 날짜로 묶는다)
+  const shortDays = new Set(v.issues.filter((i) => i.ruleId === 'S-01').map((i) => i.date)).size;
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="대시보드"
         sub={`${monthLabel(current.periodStart)} 근무표 · ${current.status === 'CONFIRMED' ? '확정됨' : '작성 중'}${v.tentativeCount ? ` · 미정 ${v.tentativeCount}건` : ''}`}
+        badges={
+          <>
+            {violations > 0 && <Badge tone="danger">규칙 위반 {violations}건</Badge>}
+            {shortDays > 0 && <Badge tone="warning">인원 부족 {shortDays}일</Badge>}
+          </>
+        }
         actions={
           <>
             <Link to={`/schedules/${current.id}`}>

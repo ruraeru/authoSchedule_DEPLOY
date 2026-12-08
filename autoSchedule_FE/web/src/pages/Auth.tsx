@@ -14,6 +14,8 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   const qc = useQueryClient();
   // 가드가 넘겨준 원래 가려던 곳
   const from = (useLocation().state as { from?: string } | null)?.from ?? '/';
+  // 가입하면 매장 설정 마법사부터
+  const to = signup ? '/onboarding' : from;
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -23,11 +25,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
       // 이전 계정의 매장·근무표 캐시가 보이지 않게
       qc.clear();
       setUser(u);
-      navigate(from, { replace: true });
+      navigate(to, { replace: true });
     },
   });
 
-  if (user) return <Navigate to={from} replace />;
+  if (user) return <Navigate to={to} replace />;
   const mismatch = signup && form.confirm !== '' && form.confirm !== form.password;
   const short = signup && form.password !== '' && form.password.length < 8;
   const ready = form.email.trim() && form.password && (!signup || (form.name.trim() && form.password.length >= 8 && form.password === form.confirm));

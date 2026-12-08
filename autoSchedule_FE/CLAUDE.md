@@ -32,20 +32,22 @@
   - `fixedShifts`(`src/lib/rules.ts`): 고정 근무(직원 요일별 시각, 알바생 고른 파트)를 깐다. 에디터의 자동 채우기가 쓴다. 직접 만들기의 미리 채우기는 백엔드 `prefillFixed`가 같은 규칙으로 한다.
   - `autoFill`(`src/lib/autofill.ts`): 에디터의 "자동 채우기". 기존 근무는 유지하고 고정 근무만 더한다. 필요 인원으로 사람을 더 넣지 않는다.
   - 필요 인원은 파트별 `required`이고, 겹치는 파트는 더한다(`requiredAt`).
-- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 근무표 평가 UI(부족/충족, 규칙 위반 표시)는 의도적으로 뺐다.
+- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 에디터 안의 평가 UI(부족/충족, 블록별 규칙 위반 표시)는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
 
 ## 화면 (라우트 → 파일)
 - 로그인·회원가입: `/login`·`/signup` → `pages/Auth.tsx`. 로그인 가드는 `components/Layout.tsx`.
-- 대시보드: `/` → `pages/Dashboard.tsx`. 오늘 근무 띠(`components/TodayStrip.tsx`), 통계 띠, 직원 근무 현황.
+- 매장 설정 마법사: `/onboarding` → `pages/Onboarding.tsx`. 가입 직후에만 보낸다(`Auth.tsx`). 3단계(매장·영업시간 → 사업장 규모 → 근무 파트·필요 인원), 저장하면 `/staff`로 간다. "나중에 설정"을 누르면 백엔드가 만든 기본 매장으로 시작한다. 사이드바 없이 뜨고 로그인 가드는 화면 안에 있다.
+- 대시보드: `/` → `pages/Dashboard.tsx`. 오늘 근무 띠(`components/TodayStrip.tsx`), 통계 띠, 직원 근무 현황. 제목 옆 배지로 규칙 위반 건수(`severity: error`)와 인원 부족 날 수(S-01)를 보여준다.
 - 근무표 목록: `/schedules` → `pages/Schedules.tsx`. 행마다 삭제 버튼(확인 창, `api.deleteSchedule`).
 - AI 생성: `/schedules/new` → `Generate.tsx`. 진행률 막대는 걸린 시간으로 추정한다.
 - 직접 만들기: `/schedules/manual` → `CreateSchedule.tsx`.
 - 에디터: `/schedules/:id` → `pages/schedule/ScheduleEditor.tsx`.
+  - 처음 여는 보기는 1024px 이상이면 인원별, 미만이면 일간이다(주간 표가 가로로 넘쳐서).
   - 보기: 한 달(`MonthView`), 파트별, 인원별, 일간(06–24시, 익일 마감·자정 넘는 근무가 있으면 그 시각까지 늘림). 인원별 보기의 알바생은 고정 근무 파트 순서로 나열한다(`sortByPart`).
   - 기능: 전월·익월 이동, 자동 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(오른쪽 패널, 확인 후 목록으로).
 - 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 근무 파트 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
 - 템플릿: `/templates`.
-- 매장 설정: `/settings` → `pages/Settings.tsx`. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
+- 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
 
 ## 디자인 시스템 (파스텔)
 - Figma 파일 `H3pigmb77AZ88qmzl6PW5n`:

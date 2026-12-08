@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SEED_WEEK, seedStaff, seedStore, seedWeek as seedSchedule } from './fixtures';
 import type { Shift } from '../../types';
 import { canWork, fixedShifts, gaps, hoursOn, minBreakFor, partBreakFor, requiredAt, requiredBreak, sizeOf, sortByPart, sortParts, sortShifts, validate, withTimes } from '../rules';
-import { storeError } from '../../pages/Settings';
+import { storeError } from '../../pages/settings/fields';
 import { datesBetween, dayIndex, monthEnd, weekDates, weeksOf } from '../time';
 import { autoFill } from '../autofill';
 

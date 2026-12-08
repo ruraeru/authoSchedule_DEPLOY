@@ -9,6 +9,7 @@ import AuthPage from './pages/Auth';
 import CreateSchedule from './pages/CreateSchedule';
 import Generate from './pages/Generate';
 import NotFound from './pages/NotFound';
+import Onboarding from './pages/Onboarding';
 import ScheduleEditor from './pages/schedule/ScheduleEditor';
 import Schedules from './pages/Schedules';
 import Settings from './pages/Settings';
@@ -20,6 +21,7 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30
 const router = createBrowserRouter([
   { path: '/login', element: <AuthPage mode="login" /> },
   { path: '/signup', element: <AuthPage mode="signup" /> },
+  { path: '/onboarding', element: <Onboarding /> },
   {
     element: <Layout />,
     children: [

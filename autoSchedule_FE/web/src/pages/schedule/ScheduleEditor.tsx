@@ -22,7 +22,8 @@ type View = 'month' | 'part' | 'person' | 'day';
 export default function ScheduleEditor() {
   const id = Number(useParams().id);
   const [params, setParams] = useSearchParams();
-  const view = (params.get('view') as View) || 'person';
+  // 좁은 화면(하단 탭 레이아웃)에서는 주간 표가 가로로 넘치므로 일간 보기부터 연다
+  const view = (params.get('view') as View) || (window.matchMedia('(min-width: 1024px)').matches ? 'person' : 'day');
   const qc = useQueryClient();
 
   const { data: store } = useStore();
