@@ -16,7 +16,7 @@ export function Button({
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40',
         size === 'md' ? 'h-10 px-[18px] text-sm' : 'h-8 px-3 text-xs',
         // 검정(primary)은 화면당 하나
         variant === 'primary' && 'bg-ink text-white hover:bg-ink/85',
@@ -53,7 +53,7 @@ export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; 
 }
 
 export function Card({ children, className }: { children: ReactNode; className?: string }) {
-  return <section className={cx('rounded-[20px] border border-line bg-surface', className)}>{children}</section>;
+  return <section className={cx('rounded-card border border-line bg-surface', className)}>{children}</section>;
 }
 
 // 사람마다 고정된 색(신원 표시용, 데이터 색 아님). id 순으로 돌려 쓴다
@@ -83,7 +83,7 @@ export function Segmented<T extends string>({
           key={o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            'h-8 shrink-0 rounded-full px-3.5 text-[13px] whitespace-nowrap transition-colors',
+            'h-8 shrink-0 rounded-full px-3.5 text-caption whitespace-nowrap transition-colors',
             o.value === value ? 'border border-line bg-surface font-medium' : 'text-muted hover:text-ink',
           )}
         >
@@ -140,8 +140,9 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-4" onMouseDown={onClose}>
       <div
         role="dialog"
+        aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-[20px] bg-surface shadow-[0_12px_32px_-4px_rgb(27_29_31/0.12),0_2px_6px_rgb(27_29_31/0.06)]"
+        className="max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-card bg-surface shadow-modal"
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between px-6 pt-5 pb-2">
@@ -169,18 +170,8 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 
 /** 너비 없는 입력칸 모양. 너비를 따로 줄 때 쓴다 (inputClass의 w-full이 다른 너비를 이기므로) */
 export const inputBase =
-  'h-10 rounded-[10px] border border-line-strong bg-surface px-3 text-sm outline-none focus:border-ink focus:ring-2 focus:ring-ink/10';
+  'h-10 rounded-control border border-line-strong bg-surface px-3 text-sm outline-none focus:border-ink focus:ring-2 focus:ring-ink/10';
 export const inputClass = `${inputBase} w-full`;
-
-export function Stat({ label, value, sub, tone }: { label: string; value: ReactNode; sub?: ReactNode; tone?: 'danger' | 'warning' }) {
-  return (
-    <Card className="p-5">
-      <div className="text-[13px] text-muted">{label}</div>
-      <div className={cx('mt-1.5 text-2xl font-bold', tone === 'danger' && 'text-danger', tone === 'warning' && 'text-warning')}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-muted">{sub}</div>}
-    </Card>
-  );
-}
 
 /** 통계 띠: 카드 하나를 세로선으로 나눈다. 아이콘·색 없음. lead는 답이 되는 수치 하나 */
 export function StatStrip({ items }: { items: { label: string; value: ReactNode; sub?: ReactNode; lead?: boolean }[] }) {
@@ -189,7 +180,7 @@ export function StatStrip({ items }: { items: { label: string; value: ReactNode;
       {items.map((s) => (
         <div key={s.label} className="px-6 py-5">
           <div className="text-sm text-muted">{s.label}</div>
-          <div className={cx('mt-1 tabular-nums', s.lead ? 'text-[30px] leading-[38px] font-bold' : 'text-xl leading-7 font-medium')}>{s.value}</div>
+          <div className={cx('mt-1 tabular-nums', s.lead ? 'text-display font-bold' : 'text-xl leading-7 font-medium')}>{s.value}</div>
           {s.sub && <div className="mt-1 text-xs text-muted">{s.sub}</div>}
         </div>
       ))}

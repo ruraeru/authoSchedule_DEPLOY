@@ -60,6 +60,8 @@
   - 검정(primary) 버튼은 화면당 하나다. 버튼은 알약 모양, 카드는 둥글기 20에 1px 테두리이고 그림자가 없다. 그림자는 모달에만 쓴다.
   - 통계는 아이콘 없는 띠(`StatStrip`)로 보여준다. 아이콘 칩, 그라데이션, 보라·인디고 계열은 쓰지 않는다.
   - 화면 틀: 회색 사이드바 위에 흰 시트 본문을 둔다(8px 인셋, 둥글기 16).
+  - 1024px 미만에서는 사이드바 대신 위에 매장 띠, 아래에 고정 탭(`components/Layout.tsx`)을 쓴다. 본문은 탭에 가리지 않게 아래를 띄운다.
+  - 글자 크기·둥글기·그림자는 `@theme` 토큰을 쓴다: `text-micro`(11)·`text-caption`(13)·`text-title`(22)·`text-display`(28), `rounded-control`(10)·`rounded-card`(20), `shadow-modal`. `text-[13px]` 같은 임의 값을 새로 쓰지 않는다.
 - 공통 UI: `components/ui.tsx`, 아이콘·마크: `components/Icon.tsx`(lucide 경로를 코드에 직접 넣음, 의존성 없음).
 - Tailwind 주의: `w-full`이 다른 너비 클래스를 이긴다. 너비를 따로 줄 때는 `inputBase`(w-full 없음)를 쓴다.
 

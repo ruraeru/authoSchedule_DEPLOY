@@ -48,7 +48,7 @@ export default function PersonView({ schedule, staff, store, v, dates, onOpen }:
               <span className="text-sm font-bold">{p.name}</span>
               <Badge tone={isFull ? 'staff' : p.isMinor ? 'warning' : 'brand'}>{p.title}</Badge>
             </div>
-            {w && <div className="mt-0.5 truncate text-[11px] text-muted">{summary(p, w)}</div>}
+            {w && <div className="mt-0.5 truncate text-micro text-muted">{summary(p, w)}</div>}
           </div>
         </div>
         {dates.map((d, i) => {

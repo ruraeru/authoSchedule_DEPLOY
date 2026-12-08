@@ -27,7 +27,7 @@ export function DayHeader({ dates, first }: { dates: (string | null)[]; first: s
 export function GroupHeader({ title, sub }: { title: string; sub: string }) {
   return (
     <div className="border-b border-line px-4 py-2 text-xs">
-      <b className="text-[13px]">{title}</b>
+      <b className="text-caption">{title}</b>
       <span className="ml-2 text-muted">{sub}</span>
     </div>
   );

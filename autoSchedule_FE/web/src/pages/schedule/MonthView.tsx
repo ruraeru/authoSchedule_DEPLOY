@@ -42,7 +42,7 @@ export default function MonthView({ schedule, staff, store, onDate }: { schedule
                   const here = shifts.filter((s) => s.partId === r.id);
                   if (!here.length) return null;
                   return (
-                    <span key={r.label} className={cx('rounded px-1 py-0.5 text-[11px] leading-snug', TONE[r.tone])}>
+                    <span key={r.label} className={cx('rounded px-1 py-0.5 text-micro leading-snug', TONE[r.tone])}>
                       <b className="font-semibold">{r.label}</b>{' '}
                       {here.map((s) => (
                         <span key={s.id} className={cx(s.tentative && 'underline decoration-dashed')}>
@@ -53,7 +53,7 @@ export default function MonthView({ schedule, staff, store, onDate }: { schedule
                     </span>
                   );
                 })}
-                {leaves.length > 0 && <span className="px-1 text-[11px] text-muted">연차 {leaves.map((l) => name(l.staffId)).join(' ')}</span>}
+                {leaves.length > 0 && <span className="px-1 text-micro text-muted">연차 {leaves.map((l) => name(l.staffId)).join(' ')}</span>}
               </button>
             );
           })}

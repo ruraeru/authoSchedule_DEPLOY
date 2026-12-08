@@ -5,7 +5,7 @@ export default function PageHeader({ title, sub, badges, actions }: { title: Rea
     <header className="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-bold">{title}</h1>
+          <h1 className="text-title font-bold">{title}</h1>
           {badges}
         </div>
         {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
