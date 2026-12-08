@@ -115,7 +115,6 @@ JWT_SECRET=$(openssl rand -base64 48) SPRING_DATASOURCE_PASSWORD=<mysql 비밀�
 # 프론트
 cd autoSchedule_FE/web
 npm install
-echo VITE_USE_MOCK=false >> .env.local   # 없으면 브라우저 mock DB로 동작
 npm run dev                               # :5173, /api → localhost:8080 프록시
 ```
 

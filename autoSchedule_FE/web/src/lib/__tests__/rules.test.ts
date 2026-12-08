@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_WEEK, seedStaff, seedStore, seedWeek as seedSchedule } from './fixtures';
-import type { Part, Shift } from '../../types';
-import { upgrade } from '../../api/mock';
+import type { Shift } from '../../types';
 import { canWork, fixedShifts, gaps, hoursOn, minBreakFor, partBreakFor, requiredAt, requiredBreak, sizeOf, sortByPart, sortParts, sortShifts, validate, withTimes } from '../rules';
 import { storeError } from '../../pages/Settings';
 import { datesBetween, dayIndex, monthEnd, weekDates, weeksOf } from '../time';
@@ -198,16 +197,5 @@ describe('파트 정렬', () => {
     expect(out.length).toBeGreaterThan(1);
     expect(out).toEqual(sortShifts(out));
     expect(out.map((s) => `${s.date} ${s.start}`)).toEqual(out.map((s) => `${s.date} ${s.start}`).sort());
-  });
-
-  it('예전 주말 복사본(id_WE)은 원래 파트로 합친다', () => {
-    const x = { ...seedStore.parts[0], id: 'X', days: 'WEEKDAY' } as Part;
-    const st = { ...seedStaff[2], availableParts: Array.from({ length: 7 }, (_, i) => (i >= 5 ? ['X_WE'] : ['X'])) };
-    const shift = (date: string, partId: string): Shift => ({ id: date, staffId: st.id, date, start: '08:00', end: '12:00', partId, breakStart: null, breakMinutes: 0, tentative: false });
-    const sc = { ...seedSchedule, shifts: [shift('2026-11-06', 'X'), shift('2026-11-07', 'X_WE')] };
-    const d = upgrade({ store: { ...seedStore, parts: [x, { ...x, id: 'X_WE', days: 'WEEKEND' } as Part] }, staff: [st], schedules: [sc], templates: [] });
-    expect(d.store.parts).toEqual([{ ...seedStore.parts[0], id: 'X' }]);
-    expect(d.staff[0].availableParts.flat()).toEqual(Array(7).fill('X'));
-    expect(d.schedules[0].shifts.map((s) => s.partId)).toEqual(['X', 'X']);
   });
 });
