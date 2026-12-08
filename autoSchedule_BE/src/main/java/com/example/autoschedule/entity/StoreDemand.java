@@ -7,7 +7,7 @@ import lombok.Setter;
 
 import java.time.LocalTime;
 
-/** schema.sql: store_demand - 요일·시간대별 필요 인원 */
+/** store_demand - 요일·시간대별 필요 인원 */
 @Entity
 @Table(name = "store_demand")
 @Getter

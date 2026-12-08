@@ -9,7 +9,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-/** schema.sql: templates - 근무표 한 주 패턴. shifts/leaves(dayIndex 기반)를 JSON 문자열로 보관한다. */
+/** templates - 근무표 한 주 패턴. shifts/leaves(dayIndex 기반)를 JSON 문자열로 보관한다. */
 @Entity
 @Table(name = "templates")
 @Getter

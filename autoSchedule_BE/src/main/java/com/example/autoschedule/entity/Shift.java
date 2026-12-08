@@ -8,7 +8,7 @@ import lombok.Setter;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
-/** schema.sql: shifts - 개별 근무 블록 (근무/미정/연차/휴무) */
+/** shifts - 개별 근무 블록 (근무/미정/연차/휴무) */
 @Entity
 @Table(name = "shifts")
 @Getter
