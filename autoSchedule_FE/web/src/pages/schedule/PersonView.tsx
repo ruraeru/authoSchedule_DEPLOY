@@ -46,7 +46,7 @@ export default function PersonView({ schedule, staff, store, v, problems, dates,
           <Avatar name={p.name} id={p.id} />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="text-sm font-semibold">{p.name}</span>
+              <span className="text-sm font-bold">{p.name}</span>
               <Badge tone={isFull ? 'staff' : p.isMinor ? 'warning' : 'brand'}>{p.title}</Badge>
             </div>
             {w && <div className="mt-0.5 truncate text-micro text-muted">{summary(p, w)}</div>}

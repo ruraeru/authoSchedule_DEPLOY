@@ -51,23 +51,23 @@
 - 템플릿: `/templates`.
 - 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
 
-## 디자인 시스템 (Notion 스타일)
-- 기준 문서: `DESIGN.md`(awesome-design-md의 Notion 분석). 색·글자·둥글기·컴포넌트 모양은 이 문서를 따른다. 예전 Figma 파일 `H3pigmb77AZ88qmzl6PW5n`의 파스텔 시안은 더 이상 기준이 아니다.
-- 코드 토큰: `web/src/index.css` `@theme`. 이름은 역할(`bg`, `surface`, `line`, `ink`, `muted`, `brand` …), 값은 `DESIGN.md`의 `colors`·`rounded`·`typography`다.
+## 디자인 시스템 (파스텔)
+- Figma 파일 `H3pigmb77AZ88qmzl6PW5n`:
+  - "Design System" 페이지: 변수 `DS Primitives`·`DS Semantic`, 글자 스타일 `DS/*`, 컴포넌트, Foundations 안내.
+  - "디자인 시안" 페이지의 섹션 "DS 적용 화면 (파스텔)": 18개 화면의 기준 디자인.
+  - 원본 페이지 "오토스케줄 Web": 예전 디자인을 웹 코드 기준으로 옮긴 화면.
+- 코드 토큰: `web/src/index.css` `@theme`, Figma 변수와 1:1로 대응한다.
+- 참고 문서: `DESIGN.md`(awesome-design-md의 Notion 분석). 간격·글자 크기·컴포넌트 구성을 정할 때 참고한다. 아래 원칙이나 `@theme` 토큰과 어긋나면(예: 보라 primary) 이 문서의 원칙과 토큰이 우선이다.
 - 원칙:
-  - 보라(`brand`, #5645d4)는 화면의 주요 버튼에만 쓴다. 본문 글자나 넓은 바탕에 쓰지 않는다. 링크 색(`link`)과 섞지 않는다.
-  - 버튼·입력칸은 8px 사각형(`rounded-control`)이고 알약이 아니다. 카드·모달은 12px(`rounded-card`)에 1px `line` 테두리, 그림자 없음. 알약(`rounded-full`)은 탭(`Segmented`)·날짜 고르기·진행 막대에만 쓴다.
-  - 탭은 pill-tab이다: 고른 것은 검정 바탕 흰 글자, 나머지는 테두리만.
-  - 근무 데이터는 card-tint 색으로 구분한다. 오픈=노랑, 미들=민트, 마감=스카이, 직원=라벤더. 틴트 바탕(`*-bg`)에 같은 계열 진한 글자를 쓴다. 미정은 점선, 연차는 회색, 오류는 로즈 바탕 빨강, 경고는 피치 바탕 주황갈색이다.
-  - 강조 배너는 진한 노랑(`bg-banner`), AI가 쓴 글은 연노랑 카드(`bg-open-bg`)다.
-  - 통계는 surface색 띠(`StatStrip`, 테두리 없음)로 보여준다. 답이 되는 수치 하나만 `text-display`다.
-  - 글꼴은 Inter + Noto Sans KR(한글). 제목은 600(`font-semibold`), 버튼은 500, 본문은 400. `font-bold`는 쓰지 않는다.
-  - 화면 틀: surface색 사이드바(오른쪽 1px 선) 옆에 흰 본문. 로그인·가입은 네이비 히어로(`bg-navy`) 위에 흰 카드(`shadow-mockup`)와 장식 색 점.
+  - 메뉴·카드·버튼 같은 틀은 무채색이다. `brand`는 검정이고, 선택 표시는 회색 알약(`brand-subtle`)이다.
+  - 색은 근무 데이터에만 쓴다. 오픈=버터, 미들=민트, 마감=스카이, 직원=피치. 파스텔 바탕(`*-bg`)에 같은 계열 진한 글자를 쓴다. 미정은 점선, 연차는 회색, 경고는 연빨강이다.
+  - 검정(primary) 버튼은 화면당 하나다. 버튼은 알약 모양, 카드는 둥글기 20에 1px 테두리이고 그림자가 없다. 그림자는 모달에만 쓴다.
+  - 통계는 아이콘 없는 띠(`StatStrip`)로 보여준다. 아이콘 칩, 그라데이션, 보라·인디고 계열은 쓰지 않는다.
+  - 화면 틀: 회색 사이드바 위에 흰 시트 본문을 둔다(8px 인셋, 둥글기 16).
   - 1024px 미만에서는 사이드바 대신 위에 매장 띠, 아래에 고정 탭(`components/Layout.tsx`)을 쓴다. 본문은 탭에 가리지 않게 아래를 띄운다.
-  - 글자 크기·둥글기·그림자는 `@theme` 토큰을 쓴다: `text-micro`(11)·`text-caption`(13)·`text-title`(28)·`text-display`(36), `rounded-control`(8)·`rounded-card`(12), `shadow-modal`·`shadow-mockup`. `text-[13px]` 같은 임의 값을 새로 쓰지 않는다.
-  - 입력칸 기본 높이는 44px(`inputClass`). 표 안의 촘촘한 칸은 `inputBase`에 높이를 따로 준다.
+  - 글자 크기·둥글기·그림자는 `@theme` 토큰을 쓴다: `text-micro`(11)·`text-caption`(13)·`text-title`(22)·`text-display`(28), `rounded-control`(10)·`rounded-card`(20), `shadow-modal`. `text-[13px]` 같은 임의 값을 새로 쓰지 않는다.
 - 공통 UI: `components/ui.tsx`, 아이콘·마크: `components/Icon.tsx`(lucide 경로를 코드에 직접 넣음, 의존성 없음).
-- Tailwind 주의: `w-full`이 다른 너비 클래스를 이긴다. 너비·높이를 따로 줄 때는 `inputBase`(w-full·높이 없음)를 쓴다.
+- Tailwind 주의: `w-full`이 다른 너비 클래스를 이긴다. 너비를 따로 줄 때는 `inputBase`(w-full 없음)를 쓴다.
 
 ## 알려진 단순화 (`shortcut:` 주석)
 - 공휴일은 2026년만 하드코딩돼 있다(`lib/time.ts`).

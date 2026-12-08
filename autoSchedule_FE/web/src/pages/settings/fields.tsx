@@ -213,7 +213,7 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
       <Card className="min-w-0">
         <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
           <div>
-            <h2 className="font-semibold">알바생 근무 파트</h2>
+            <h2 className="font-bold">알바생 근무 파트</h2>
             <p className="text-xs text-muted">시작 시각 순으로 보여줍니다. 휴게시간은 근무 4시간마다 30분으로 자동 설정되며, 직접 고칠 수 있습니다.</p>
           </div>
           <Button size="sm" onClick={addPart} className="shrink-0">

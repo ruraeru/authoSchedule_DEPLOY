@@ -16,7 +16,7 @@ export function DayHeader({ dates, first }: { dates: (string | null)[]; first: s
     <div className={cx('grid border-b border-line text-sm', GRID_COLS)}>
       <div className="px-4 py-3 text-xs text-muted">{first}</div>
       {dates.map((d, i) => (
-        <div key={i} className={cx('py-3 text-center font-semibold', i >= 5 && 'text-muted', !d && 'text-muted/50')}>
+        <div key={i} className={cx('py-3 text-center font-bold', i >= 5 && 'text-muted', !d && 'text-muted/50')}>
           {DAY_LABELS[i]} {d && md(d)}
         </div>
       ))}

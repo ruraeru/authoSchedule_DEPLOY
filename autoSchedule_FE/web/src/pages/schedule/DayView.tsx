@@ -135,7 +135,7 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                 <div className="flex items-center gap-2 px-4 py-2">
                   <Avatar name={p.name} id={p.id} />
                   <div className="min-w-0 leading-tight">
-                    <div className="text-sm font-semibold">{p.name}</div>
+                    <div className="text-sm font-bold">{p.name}</div>
                     <div className="text-micro text-muted">
                       {p.employmentType === 'FULL_TIME' ? '직원' : p.isMinor ? '알바 · 연소자' : '알바'} · {leave ? '연차' : hours(work)}
                     </div>
@@ -174,7 +174,7 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                             title={`휴게 ${fromMin(br[0])}–${fromMin(br[1])} (드래그로 이동)`}
                           />
                         )}
-                        <span className="pointer-events-none relative block truncate px-2.5 pt-1 text-xs font-semibold">
+                        <span className="pointer-events-none relative block truncate px-2.5 pt-1 text-xs font-bold">
                           {s.tentative ? '시간 미정 · AI 추천' : `${s.start}–${s.end}`}
                         </span>
                         <span className="pointer-events-none relative block truncate px-2.5 text-[10px] opacity-80">

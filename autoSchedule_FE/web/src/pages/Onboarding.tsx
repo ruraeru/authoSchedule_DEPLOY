@@ -47,7 +47,7 @@ export default function Onboarding() {
         <div className="mb-6 flex items-center gap-2.5">
           <Mark size={36} />
           <div className="min-w-0 flex-1">
-            <h1 className="text-lg font-semibold">매장 설정</h1>
+            <h1 className="text-lg font-bold">매장 설정</h1>
             <p className="text-sm text-muted">근무표를 만들기 전에 매장 조건을 정합니다. 나중에 매장 설정에서 바꿀 수 있어요.</p>
           </div>
         </div>
