@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 autoschedule is a Spring Boot 4.1.1 web app (Java 17 toolchain, Gradle, group `com.example`). All code lives under `com.example.autoschedule` (entry point `AutoscheduleApplication`): `auth/` (email login, JWT), `controller`/`service`/`repository`/`entity`/`dto`, `ai/` (AI schedule generation). Tables: `users`, `stores`, `store_hours`, `store_demand`, `parts`, `workers`, `worker_availability`, `templates`, `schedules`, `shifts`. They are created by Hibernate from the entities; `src/main/resources/schema.sql` is an old schema that is not run against MySQL (Spring only runs it for embedded DBs).
 
-The frontend is the sibling folder `../autoSchedule_FE` (React, `web/`). With `VITE_USE_MOCK=false` its vite dev server proxies `/api` to localhost:8080, so cookies are same-origin.
+The frontend is the sibling folder `../autoSchedule_FE` (React, `web/`). Its vite dev server proxies `/api` to localhost:8080, so cookies are same-origin.
 
 Stack: Spring Data JPA (Hibernate) + Spring Web MVC (`spring-boot-starter-webmvc`) + MySQL (`mysql-connector-j`) + Lombok (annotation processor is configured for both main and test).
 

@@ -4,8 +4,6 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
-# 백엔드 모드로 빌드한다(mock DB 아님). VITE_* 는 빌드 때 번들에 들어간다
-ENV VITE_USE_MOCK=false
 RUN npm run build
 
 # ---- run ----
