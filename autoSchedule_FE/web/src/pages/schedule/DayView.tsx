@@ -103,7 +103,7 @@ export default function DayView({ schedule, staff, store, dates, date, onDate, o
             key={d}
             onClick={() => onDate(d)}
             className={cx(
-              'relative h-9 shrink-0 rounded-full px-3.5 text-[13px]',
+              'relative h-9 shrink-0 rounded-full px-3.5 text-caption',
               d === date ? 'bg-ink font-medium text-white' : 'border border-line bg-surface text-muted hover:text-ink',
             )}
           >
@@ -118,7 +118,7 @@ export default function DayView({ schedule, staff, store, dates, date, onDate, o
             <div className="px-4 py-2.5 text-xs text-muted">구성원</div>
             <div className="relative h-9">
               {hoursTicks.slice(0, -1).map((h) => (
-                <span key={h} className="absolute top-2.5 -translate-x-1/2 text-[11px] text-muted" style={{ left: pct(h) }}>
+                <span key={h} className="absolute top-2.5 -translate-x-1/2 text-micro text-muted" style={{ left: pct(h) }}>
                   {h >= 24 * 60 ? `익${h / 60 - 24}` : h / 60}
                 </span>
               ))}
@@ -135,7 +135,7 @@ export default function DayView({ schedule, staff, store, dates, date, onDate, o
                   <Avatar name={p.name} id={p.id} />
                   <div className="min-w-0 leading-tight">
                     <div className="text-sm font-bold">{p.name}</div>
-                    <div className="text-[11px] text-muted">
+                    <div className="text-micro text-muted">
                       {p.employmentType === 'FULL_TIME' ? '직원' : p.isMinor ? '알바 · 연소자' : '알바'} · {leave ? '연차' : hours(work)}
                     </div>
                   </div>

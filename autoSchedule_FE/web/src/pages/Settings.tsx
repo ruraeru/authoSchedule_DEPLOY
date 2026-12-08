@@ -22,7 +22,7 @@ const TIMES = Array.from({ length: 24 * 4 + 1 }, (_, i) => fromMin(i * 15));
 function TimeRange({ label, start, end, onChange }: { label: string; start: string; end: string; onChange: (start: string, end: string) => void }) {
   const sel = 'cursor-pointer appearance-none rounded-md bg-transparent px-1.5 py-1 outline-none hover:bg-bg focus-visible:bg-brand-subtle';
   return (
-    <span className="inline-flex h-9 shrink-0 items-center rounded-[10px] border border-line-strong bg-surface px-1 text-[13px] tabular-nums">
+    <span className="inline-flex h-9 shrink-0 items-center rounded-control border border-line-strong bg-surface px-1 text-caption tabular-nums">
       <select aria-label={`${label} 시작`} className={sel} value={start} onChange={(e) => onChange(e.target.value, end)}>
         {TIMES.map((t) => (
           <option key={t}>{t}</option>
@@ -155,7 +155,7 @@ export default function Settings() {
           </>
         }
       />
-      {(error || save.error) && <p className="rounded-[10px] bg-danger-subtle px-4 py-3 text-sm text-danger">{error ?? save.error!.message}</p>}
+      {(error || save.error) && <p className="rounded-control bg-danger-subtle px-4 py-3 text-sm text-danger">{error ?? save.error!.message}</p>}
       <Card className="min-w-0">
         <h2 className="border-b border-line px-6 py-4 font-bold">기본 정보</h2>
         <dl className="grid grid-cols-1 items-center gap-x-4 gap-y-3 px-6 py-5 text-sm sm:grid-cols-[200px_1fr]">
@@ -163,7 +163,7 @@ export default function Settings() {
           <dd className="mb-1 sm:mb-0">
             <input
               aria-label="매장 이름"
-              className={cx(inputBase, 'h-9 w-64 max-w-full px-2.5 text-[13px]')}
+              className={cx(inputBase, 'h-9 w-64 max-w-full px-2.5 text-caption')}
               placeholder={defaultStore.name}
               value={form.name}
               onChange={(e) => set({ name: e.target.value })}
@@ -194,7 +194,7 @@ export default function Settings() {
                       set({ [c]: nextDay(form[c]) ? fromMin(toMin(form[c]) - DAY) : fromMin(Math.max((toMin(form[c]) % DAY) + DAY, DAY + 60)) })
                     }
                     className={cx(
-                      'h-9 rounded-full border px-3 text-[13px]',
+                      'h-9 rounded-full border px-3 text-caption',
                       nextDay(form[c]) ? 'border-ink bg-brand-subtle font-medium text-ink' : 'border-line-strong text-muted hover:bg-bg',
                     )}
                   >
@@ -247,7 +247,7 @@ export default function Settings() {
               <div key={p.id} className="contents">
                 <span className="flex min-w-0 items-center gap-2 border-t border-line py-2">
                   <span className={cx('h-7 w-3 shrink-0 rounded-md border', toneBar[p.tone])} />
-                  <input aria-label="파트 이름" className={cx(inputBase, 'h-9 w-full min-w-0 px-2.5 text-[13px]')} value={p.name} onChange={(e) => setPart(p.id, { name: e.target.value })} />
+                  <input aria-label="파트 이름" className={cx(inputBase, 'h-9 w-full min-w-0 px-2.5 text-caption')} value={p.name} onChange={(e) => setPart(p.id, { name: e.target.value })} />
                 </span>
                 <span className="flex items-center border-t border-line py-2">
                   <TimeRange label={p.name} start={p.start} end={p.end} onChange={(start, end) => setPart(p.id, { start, end })} />
@@ -255,7 +255,7 @@ export default function Settings() {
                 <span className="flex items-center border-t border-line py-2">
                   <select
                     aria-label={`${p.name} 휴게`}
-                    className={cx(inputBase, 'h-9 cursor-pointer px-2 text-[13px]')}
+                    className={cx(inputBase, 'h-9 cursor-pointer px-2 text-caption')}
                     value={p.breakMinutes}
                     onChange={(e) =>
                       setPart(p.id, {
@@ -275,7 +275,7 @@ export default function Settings() {
                     type="number"
                     min={0}
                     aria-label={`${p.name} 필요 인원`}
-                    className={cx(inputBase, 'h-9 w-14 px-2 text-[13px] tabular-nums')}
+                    className={cx(inputBase, 'h-9 w-14 px-2 text-caption tabular-nums')}
                     value={p.required}
                     onChange={(e) =>
                       setPart(p.id, {

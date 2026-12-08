@@ -61,7 +61,7 @@ export default function PartView({ schedule, staff, store, dates, onOpen }: Prop
               />
               <div>
                 <div className="text-sm font-bold">{r.title}</div>
-                <div className="text-[11px] text-muted">{r.sub}</div>
+                <div className="text-micro text-muted">{r.sub}</div>
               </div>
             </div>
             {dates.map((d, i) => {
@@ -74,7 +74,7 @@ export default function PartView({ schedule, staff, store, dates, onOpen }: Prop
                   {shifts.length > 0 &&
                     shifts.map((s) => (
                       <div key={s.id}>
-                        <div className="mb-0.5 truncate px-0.5 text-[11px] font-medium">{nameOf(s.staffId)}</div>
+                        <div className="mb-0.5 truncate px-0.5 text-micro font-medium">{nameOf(s.staffId)}</div>
                         <DraggableShift shift={s} store={store} onOpen={() => onOpen({ date: d, shift: s })} />
                       </div>
                     ))}

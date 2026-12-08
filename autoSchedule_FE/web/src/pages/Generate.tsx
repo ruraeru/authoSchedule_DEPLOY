@@ -25,7 +25,7 @@ export function Choice({ active, onClick, title, desc }: { active: boolean; onCl
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={cx('rounded-[10px] border bg-surface px-4 py-3.5 text-left', active ? 'border-ink ring-[0.5px] ring-ink' : 'border-line-strong hover:bg-bg')}
+      className={cx('rounded-control border bg-surface px-4 py-3.5 text-left', active ? 'border-ink ring-[0.5px] ring-ink' : 'border-line-strong hover:bg-bg')}
     >
       <div className="flex items-center justify-between gap-2 text-sm font-medium">
         {title}

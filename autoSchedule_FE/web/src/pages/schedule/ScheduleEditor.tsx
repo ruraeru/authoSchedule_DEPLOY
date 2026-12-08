@@ -306,7 +306,7 @@ function Legend() {
 function SidePanel({ v, comment, actions }: { v: NonNullable<ReturnType<typeof useValidation>>; comment: string; actions: ReactNode }) {
   return (
     <aside className="grid content-start gap-4 lg:grid-cols-3 min-[1760px]:grid-cols-1">
-      <Card className="grid grid-cols-2 gap-y-3 p-4 text-[13px]">
+      <Card className="grid grid-cols-2 gap-y-3 p-4 text-caption">
         <div>
           <div className="text-muted">총 근무시간</div>
           <div className="text-lg font-bold">{hours(v.totals.workMin)}</div>
@@ -329,7 +329,7 @@ function SidePanel({ v, comment, actions }: { v: NonNullable<ReturnType<typeof u
       {comment && (
         <Card className="p-4">
           <h3 className="text-sm font-bold">AI 브리핑</h3>
-          <p className="mt-1.5 text-[13px] leading-relaxed text-muted">{comment}</p>
+          <p className="mt-1.5 text-caption leading-relaxed text-muted">{comment}</p>
         </Card>
       )}
     </aside>

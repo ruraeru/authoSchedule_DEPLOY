@@ -184,8 +184,8 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
 
       <div>
         <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-[13px] font-medium">{full ? '고정 근무 요일·시간' : '근무 파트'}</span>
-          <span className="text-[11px] text-muted">{full ? '요일을 눌러 근무·쉼 전환' : '요일·파트 이름을 누르면 한 줄 전체 전환'}</span>
+          <span className="text-caption font-medium">{full ? '고정 근무 요일·시간' : '근무 파트'}</span>
+          <span className="text-micro text-muted">{full ? '요일을 눌러 근무·쉼 전환' : '요일·파트 이름을 누르면 한 줄 전체 전환'}</span>
         </div>
         {full ? (
           <div className="space-y-1.5">
@@ -233,7 +233,7 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
                   <button onClick={() => togglePart(p.id)} className="pr-2 text-left text-xs leading-tight hover:underline">
                     <span className="font-medium">{p.name}</span>
                     <br />
-                    <span className="text-[11px] text-muted">
+                    <span className="text-micro text-muted">
                       {p.start}–{p.end}
                     </span>
                   </button>
