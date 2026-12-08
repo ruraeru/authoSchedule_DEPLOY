@@ -341,7 +341,7 @@ function ReportCard({ id, dirty }: { id: number; dirty: boolean }) {
   );
   return (
     <Card className="p-4 text-caption">
-      <h3 className="text-sm font-bold">서버 인건비 계산</h3>
+      <h3 className="text-sm font-semibold">서버 인건비 계산</h3>
       {dirty && <p className="mt-1.5 text-micro text-muted">마지막으로 저장한 근무표 기준입니다.</p>}
       {isPending ? (
         <p className="mt-2 text-muted">불러오는 중…</p>
@@ -353,7 +353,7 @@ function ReportCard({ id, dirty }: { id: number; dirty: boolean }) {
           {row('주휴수당', r.summary.weeklyHolidayPay)}
           {r.premiumApplied && row('연장 가산', r.summary.overtimePremium)}
           {r.premiumApplied && row('야간 가산', r.summary.nightPremium)}
-          <div className="flex justify-between border-t border-line pt-1 font-bold">
+          <div className="flex justify-between border-t border-line pt-1 font-semibold">
             <span>합계</span>
             <span>{won(r.summary.totalLaborCost)}</span>
           </div>
@@ -375,19 +375,19 @@ function SidePanel({ v, id, dirty, comment, actions }: { v: NonNullable<ReturnTy
       <Card className="grid grid-cols-2 gap-y-3 p-4 text-caption">
         <div>
           <div className="text-muted">총 근무시간</div>
-          <div className="text-lg font-bold">{hours(v.totals.workMin)}</div>
+          <div className="text-lg font-semibold">{hours(v.totals.workMin)}</div>
         </div>
         <div>
           <div className="text-muted">예상 인건비</div>
-          <div className="text-lg font-bold">{won(v.totals.cost)}</div>
+          <div className="text-lg font-semibold">{won(v.totals.cost)}</div>
         </div>
         <div>
           <div className="text-muted">주휴수당 대상</div>
-          <div className="font-bold">알바생 {v.totals.weeklyHolidayCount}명</div>
+          <div className="font-semibold">알바생 {v.totals.weeklyHolidayCount}명</div>
         </div>
         <div>
           <div className="text-muted">주휴수당 합계</div>
-          <div className="font-bold">{won(v.totals.holidayPay)}</div>
+          <div className="font-semibold">{won(v.totals.holidayPay)}</div>
         </div>
         <div className="col-span-2">{actions}</div>
       </Card>
@@ -395,10 +395,11 @@ function SidePanel({ v, id, dirty, comment, actions }: { v: NonNullable<ReturnTy
       <ReportCard id={id} dirty={dirty} />
 
       {comment && (
-        <Card className="p-4">
-          <h3 className="text-sm font-bold">AI 브리핑</h3>
-          <p className="mt-1.5 text-caption leading-relaxed text-muted">{comment}</p>
-        </Card>
+        // card-feature-yellow: AI가 쓴 글은 노란 틴트 카드
+        <div className="rounded-card bg-open-bg p-4">
+          <h3 className="text-sm font-semibold">AI 브리핑</h3>
+          <p className="mt-1.5 text-caption leading-relaxed">{comment}</p>
+        </div>
       )}
     </aside>
   );

@@ -28,10 +28,11 @@ export default function Icon({ name, size = 16, className }: { name: IconName; s
 }
 
 /** 하루 세 파트(오픈·미들·마감)를 쌓은 막대 마크 */
-export function Mark({ size = 32 }: { size?: number }) {
+/** onDark: 어두운 바탕(로그인 히어로)에서는 판을 밝게 한다 */
+export function Mark({ size = 32, onDark }: { size?: number; onDark?: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden className="shrink-0">
-      <rect width="32" height="32" rx="9" className="fill-ink" />
+      <rect width="32" height="32" rx="8" className={onDark ? 'fill-white/15' : 'fill-ink'} />
       <rect x="6" y="8" width="14" height="5" rx="2.5" className="fill-open-bg" />
       <rect x="10" y="14" width="16" height="5" rx="2.5" className="fill-middle-bg" />
       <rect x="6" y="20" width="12" height="5" rx="2.5" className="fill-close-bg" />

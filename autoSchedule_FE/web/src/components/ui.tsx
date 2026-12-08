@@ -1,4 +1,4 @@
-// Figma Design System 컴포넌트(Button, Badge, Avatar, SegmentItem, ShiftBlock, StatStrip, Modal)와 대응하는 공통 UI
+// DESIGN.md(Notion 분석)의 컴포넌트(button, card, badge-tag, pill-tab, text-input, stat-row, modal)와 대응하는 공통 UI
 import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import Icon from './Icon';
 
@@ -16,11 +16,11 @@ export function Button({
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center gap-1.5 rounded-control font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-40',
         size === 'md' ? 'h-10 px-[18px] text-sm' : 'h-8 px-3 text-xs',
-        // 검정(primary)은 화면당 하나
-        variant === 'primary' && 'bg-ink text-white hover:bg-ink/85',
-        variant === 'secondary' && 'border border-line-strong bg-surface hover:bg-bg',
+        // 보라(primary)는 화면의 주요 동작 하나에만
+        variant === 'primary' && 'bg-brand text-white hover:bg-brand-pressed disabled:bg-line disabled:text-muted disabled:opacity-100',
+        variant === 'secondary' && 'border border-line-strong hover:bg-bg',
         variant === 'ghost' && 'text-ink hover:bg-bg',
         variant === 'danger' && 'border border-danger bg-surface text-danger hover:bg-danger-subtle',
         className,
@@ -46,7 +46,7 @@ const toneClass: Record<Tone, string> = {
 
 export function Badge({ tone = 'neutral', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
-    <span className={cx('inline-flex h-[22px] items-center rounded-md px-2 text-xs font-medium whitespace-nowrap', toneClass[tone], className)}>
+    <span className={cx('inline-flex h-[22px] items-center rounded-md px-2 text-caption font-semibold whitespace-nowrap', toneClass[tone], className)}>
       {children}
     </span>
   );
@@ -77,14 +77,16 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
 }) {
   return (
-    <div className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-brand-subtle p-1">
+    // pill-tab: 고른 것은 검정 알약, 나머지는 테두리만
+    <div className="inline-flex max-w-full gap-1.5 overflow-x-auto">
       {options.map((o) => (
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
+          aria-pressed={o.value === value}
           className={cx(
-            'h-8 shrink-0 rounded-full px-3.5 text-caption whitespace-nowrap transition-colors',
-            o.value === value ? 'border border-line bg-surface font-medium' : 'text-muted hover:text-ink',
+            'h-8 shrink-0 rounded-full border px-4 text-sm font-medium whitespace-nowrap transition-colors',
+            o.value === value ? 'border-ink bg-ink text-white' : 'border-line text-muted hover:text-ink',
           )}
         >
           {o.label}
@@ -151,7 +153,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
         onMouseDown={(e) => e.stopPropagation()}
       >
         <header className="flex items-center justify-between px-6 pt-5 pb-2">
-          <h2 className="font-bold">{title}</h2>
+          <h2 className="font-semibold">{title}</h2>
           <button onClick={onClose} className="text-muted hover:text-ink" aria-label="닫기">
             <Icon name="x" size={18} />
           </button>
@@ -166,7 +168,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-xs font-medium">{label}</span>
+      <span className="mb-1.5 block text-sm font-medium">{label}</span>
       {children}
       {hint && <span className="mt-1 block text-xs text-muted">{hint}</span>}
     </label>
@@ -175,21 +177,22 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 
 /** 너비 없는 입력칸 모양. 너비를 따로 줄 때 쓴다 (inputClass의 w-full이 다른 너비를 이기므로) */
 export const inputBase =
-  'h-10 rounded-control border border-line-strong bg-surface px-3 text-sm outline-none focus:border-ink focus:ring-2 focus:ring-ink/10';
-export const inputClass = `${inputBase} w-full`;
+  'rounded-control border border-line-strong bg-surface px-3 text-sm outline-none focus:border-brand focus:ring-1 focus:ring-brand';
+// 기본 높이 44px(text-input). 표 안의 촘촘한 칸은 inputBase에 높이를 따로 준다
+export const inputClass = `${inputBase} h-11 w-full`;
 
 /** 통계 띠: 카드 하나를 세로선으로 나눈다. 아이콘·색 없음. lead는 답이 되는 수치 하나 */
 export function StatStrip({ items }: { items: { label: string; value: ReactNode; sub?: ReactNode; lead?: boolean }[] }) {
   return (
-    <Card className="grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+    <div className="grid divide-y divide-line rounded-card bg-bg sm:grid-cols-3 sm:divide-x sm:divide-y-0">
       {items.map((s) => (
-        <div key={s.label} className="px-6 py-5">
+        <div key={s.label} className="px-6 py-6">
           <div className="text-sm text-muted">{s.label}</div>
-          <div className={cx('mt-1 tabular-nums', s.lead ? 'text-display font-bold' : 'text-xl leading-7 font-medium')}>{s.value}</div>
+          <div className={cx('mt-1 tabular-nums', s.lead ? 'text-display font-semibold' : 'text-title font-semibold')}>{s.value}</div>
           {s.sub && <div className="mt-1 text-xs text-muted">{s.sub}</div>}
         </div>
       ))}
-    </Card>
+    </div>
   );
 }
 

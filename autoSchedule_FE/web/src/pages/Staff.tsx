@@ -151,7 +151,7 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
   return (
     <Card className="space-y-4 p-5">
       <div className="flex items-center justify-between">
-        <h2 className="font-bold">{s.id ? `${initial.name} 정보` : '구성원 추가'}</h2>
+        <h2 className="font-semibold">{s.id ? `${initial.name} 정보` : '구성원 추가'}</h2>
         <button onClick={onClose} className="text-muted hover:text-ink" aria-label="닫기">
           <Icon name="x" size={18} />
         </button>
