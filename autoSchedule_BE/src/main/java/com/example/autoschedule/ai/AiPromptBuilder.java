@@ -6,13 +6,14 @@ import com.example.autoschedule.entity.Weekday;
 import com.example.autoschedule.service.Minutes;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.util.*;
 
 /** 1단계: 매장·구성원·정책을 Gemini 에 보낼 입력 JSON 으로 매핑하고, 시스템/보정 프롬프트를 만든다. */
 public final class AiPromptBuilder {
 
     /** 로그에 남겨 프롬프트 회귀를 추적한다. */
-    public static final String PROMPT_VERSION = "schedule-v1";
+    public static final String PROMPT_VERSION = "schedule-v2";
 
     private AiPromptBuilder() {}
 
@@ -35,7 +36,9 @@ public final class AiPromptBuilder {
     /** 이름·연락처는 넣지 않는다. id 로만 가리킨다(PRD 8.4 개인정보). */
     public record StaffIn(long id, String employmentType, String title, int hourlyWage, boolean minor,
                           Integer contractWeeklyHours, List<Integer> preferredWeeklyHours,
-                          Map<String, List<String>> availableParts, Map<String, List<String>> fixedHours) {}
+                          Map<String, List<String>> availableParts, Map<String, List<String>> fixedHours,
+                          /** 휴무 요청: 생성 기간 안의 날짜만. 이 날은 배치 금지 */
+                          List<String> daysOff) {}
 
     public record PolicyIn(String weeklyHolidayPay, String priority, boolean fillContractHours) {}
 
@@ -74,7 +77,8 @@ public final class AiPromptBuilder {
                     : List.of(s.minWeeklyHours() == null ? 0 : s.minWeeklyHours(),
                     s.maxWeeklyHours() == null ? 0 : s.maxWeeklyHours());
             return new StaffIn(s.id(), s.fullTime() ? "FULL_TIME" : "PART_TIME", s.title(), s.hourlyWage(), s.minor(),
-                    s.contractWeeklyHours(), pref, avail, fixed);
+                    s.contractWeeklyHours(), pref, avail, fixed,
+                    s.daysOff().stream().filter(d -> YearMonth.from(d).equals(ctx.month())).sorted().map(LocalDate::toString).toList());
         }).toList();
 
         return new AiInput(
@@ -132,7 +136,8 @@ public final class AiPromptBuilder {
             1. 한 사람은 하루에 근무 1건만, 같은 사람의 근무 시간이 겹치면 안 됩니다.
             2. 근무는 openingHours(영업시간) 안에서만 하며, 영업시간이 없는 요일에는 배치하지 않습니다.
             3. minor=true(연소자)는 22:00 이후까지 근무하면 안 되고, 하루 7시간(휴게 제외), 주 35시간(월~일)을 넘기면 안 됩니다.
-            4. 입력에 없는 staffId, 파트 id, 날짜를 만들지 마세요. date는 calendar에 있는 날짜만 씁니다.
+            4. daysOff에 있는 날짜는 그 사람의 휴무 요청일이므로 어떤 근무도 배치하면 안 됩니다.
+            5. 입력에 없는 staffId, 파트 id, 날짜를 만들지 마세요. date는 calendar에 있는 날짜만 씁니다.
 
             [최적화 방향]
             - store.demand의 요일·시간대별 required(필요 인원)를 가능한 한 채웁니다. 채울 수 없으면 unfilled에 적습니다.

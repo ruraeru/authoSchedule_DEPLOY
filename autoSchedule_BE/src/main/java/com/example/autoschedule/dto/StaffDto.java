@@ -31,7 +31,9 @@ public class StaffDto {
             List<@NotNull @Min(0) Integer> preferredWeeklyHours,
             List<List<String>> availableParts,
             List<@Valid WorkTime> workHours,
-            @Size(max = 20) String phone) {}
+            @Size(max = 20) String phone,
+            /** 휴무 요청 날짜(YYYY-MM-DD). 없으면 빈 목록 */
+            @Size(max = 366) List<String> daysOff) {}
 
     public record Response(
             Long id,
@@ -44,5 +46,6 @@ public class StaffDto {
             List<Integer> preferredWeeklyHours,
             List<List<String>> availableParts,
             List<WorkTime> workHours,
-            String phone) {}
+            String phone,
+            List<String> daysOff) {}
 }

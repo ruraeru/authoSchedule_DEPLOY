@@ -98,11 +98,15 @@ export function requiredAt(store: Store, t: number) {
   return store.parts.filter((p) => toMin(p.start) <= t && t < toMin(p.end)).reduce((a, p) => a + p.required, 0);
 }
 
+/** 휴무 요청한 날짜인가. 옛 데이터는 daysOff가 없다 */
+export const isDayOff = (st: Staff, date: string) => !!st.daysOff?.includes(date);
+
 /**
  * 알바생은 그 요일에 고른 파트만 근무 가능. 파트 없이 직접 입력한 근무는 고른 파트들 시간 안이면 된다.
  * 직원은 언제나 가능.
  */
 export function canWork(st: Staff, store: Store, s: Pick<Shift, 'date' | 'start' | 'end' | 'partId'>) {
+  if (isDayOff(st, s.date)) return false;
   if (st.employmentType === 'FULL_TIME') return true;
   const ids = st.availableParts[dayIndex(s.date)] ?? [];
   const parts = store.parts.filter((p) => ids.includes(p.id));
@@ -116,6 +120,7 @@ export function canWork(st: Staff, store: Store, s: Pick<Shift, 'date' | 'start'
 export function fixedShifts(store: Store, staff: Staff[], dates: string[], uid: () => string): Shift[] {
   return sortShifts(staff.flatMap((st) =>
     dates.flatMap((date) => {
+      if (isDayOff(st, date)) return [];
       const base = { staffId: st.id, date, start: '', end: '', partId: null, breakStart: null, breakMinutes: 0, tentative: false };
       if (st.employmentType === 'PART_TIME') {
         const ids = st.availableParts[dayIndex(date)] ?? [];
@@ -243,7 +248,7 @@ export function validate(schedule: Schedule, staffList: Staff[], store: Store, d
       const ctx = { shiftId: s.id, date: s.date };
       if (s.tentative) add({ ruleId: 'T-01', severity: 'info', message: `${at} 근무 시간 미정`, ...ctx });
 
-      if (!canWork(st, store, s)) add({ ruleId: 'R-01', severity: 'error', message: `${at} ${s.start}–${s.end} 근무 가능 파트가 아님`, ...ctx });
+      if (!canWork(st, store, s)) add({ ruleId: 'R-01', severity: 'error', message: `${at} ${s.start}–${s.end} ${isDayOff(st, s.date) ? '휴무 요청한 날' : '근무 가능 파트가 아님'}`, ...ctx });
       if (mine.slice(i + 1).some((o) => o.date === s.date && overlaps(s, o)))
         add({ ruleId: 'R-02', severity: 'error', message: `${at} 근무 시간 중복`, ...ctx });
       if (leaveDates.has(s.date)) add({ ruleId: 'R-02', severity: 'error', message: `${at} 연차일에 근무 배치`, ...ctx });

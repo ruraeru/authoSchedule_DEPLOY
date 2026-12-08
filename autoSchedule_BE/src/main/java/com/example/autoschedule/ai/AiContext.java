@@ -4,9 +4,11 @@ import com.example.autoschedule.entity.Schedule;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Weekday;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * AI 생성에 필요한 데이터의 불변 스냅샷. DB 트랜잭션 안에서 만든 뒤에는 엔티티를 건드리지 않으므로,
@@ -29,7 +31,9 @@ public record AiContext(
                             /** 알바생: 요일별 근무 가능 파트 id */
                             Map<Weekday, List<Long>> partsByDay,
                             /** 직원: 요일별 고정 출퇴근 [시작, 종료]. 비어 있으면 시간 자유 */
-                            Map<Weekday, int[]> fixedByDay) {}
+                            Map<Weekday, int[]> fixedByDay,
+                            /** 휴무 요청 날짜. 이 날은 배치하지 않는다 */
+                            Set<LocalDate> daysOff) {}
 
     public record PartInfo(long id, String name, int startMin, int endMin, int breakMinutes) {}
 

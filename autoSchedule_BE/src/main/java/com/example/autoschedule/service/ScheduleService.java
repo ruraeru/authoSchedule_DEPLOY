@@ -314,6 +314,7 @@ public class ScheduleService {
             Weekday wd = Weekday.of(d.getDayOfWeek());
             StoreHours open = hours.get(wd);
             for (Worker w : staff) {
+                if (w.getDaysOff().contains(d)) continue; // 휴무 요청일
                 if (!w.isFullTime()) {
                     for (Part part : fixedParts.getOrDefault(w.getId(), Map.of()).getOrDefault(wd, List.of())) {
                         ShiftBody body = ShiftBody.builder().staffId(w.getId()).date(d.toString())

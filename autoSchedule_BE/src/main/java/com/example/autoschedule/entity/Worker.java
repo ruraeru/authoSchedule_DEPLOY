@@ -5,8 +5,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** schema.sql: workers - 직원(FULL_TIME) / 알바생(PART_TIME) */
 @Entity
@@ -60,6 +63,12 @@ public class Worker {
 
     @OneToMany(mappedBy = "worker", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<WorkerAvailability> availability = new ArrayList<>();
+
+    /** 휴무 요청: 이 날짜에는 근무를 배치하지 않는다. */
+    @ElementCollection
+    @CollectionTable(name = "worker_days_off", joinColumns = @JoinColumn(name = "worker_id"))
+    @Column(name = "day_off", nullable = false)
+    private Set<LocalDate> daysOff = new HashSet<>();
 
     public boolean isFullTime() {
         return employmentType == EmploymentType.FULL_TIME;

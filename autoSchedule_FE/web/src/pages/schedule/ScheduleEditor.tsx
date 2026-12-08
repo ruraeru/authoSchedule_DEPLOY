@@ -3,11 +3,12 @@ import { toPng } from 'html-to-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
-import { keys, useSchedule, useSchedules, useStaff, useStore } from '../../api/queries';
+import { keys, useReport, useSchedule, useSchedules, useStaff, useStore } from '../../api/queries';
 import Icon from '../../components/Icon';
 import PageHeader from '../../components/PageHeader';
 import { Badge, Button, Card, cx, Loading, Segmented } from '../../components/ui';
 import { autoFill } from '../../lib/autofill';
+import { errorsByShift } from '../../lib/issues';
 import { addMonths, datesBetween, hours, md, monthLabel, weeksOf, won } from '../../lib/time';
 import { useValidation } from '../../lib/useValidation';
 import { useEditor } from '../../store/editor';
@@ -67,6 +68,7 @@ export default function ScheduleEditor() {
       markSaved(s);
       qc.setQueryData(keys.schedule(id), s);
       qc.invalidateQueries({ queryKey: keys.schedules, exact: true });
+      qc.invalidateQueries({ queryKey: keys.report(id) });
     },
   });
   const confirm = useMutation({
@@ -78,6 +80,7 @@ export default function ScheduleEditor() {
       markSaved(s);
       qc.setQueryData(keys.schedule(id), s);
       qc.invalidateQueries({ queryKey: keys.schedules, exact: true });
+      qc.invalidateQueries({ queryKey: keys.report(id) });
     },
   });
   const saveTemplate = useMutation({
@@ -88,6 +91,13 @@ export default function ScheduleEditor() {
       return api.saveTemplate(name, id);
     },
     onSuccess: (t) => t && qc.invalidateQueries({ queryKey: keys.templates }),
+  });
+  const regenerate = useMutation({
+    mutationFn: () => api.generateSchedule({ periodStart: draft!.periodStart, weeklyHolidayPay: draft!.policy.weeklyHolidayPay, priority: draft!.policy.priority }),
+    onSuccess: (s) => {
+      qc.invalidateQueries({ queryKey: keys.schedules });
+      navigate(`/schedules/${s.id}`);
+    },
   });
   const remove = useMutation({
     mutationFn: () => api.deleteSchedule(id),
@@ -126,6 +136,7 @@ export default function ScheduleEditor() {
     if (!to || (dirty && !window.confirm('저장하지 않은 변경 사항이 사라집니다. 이동할까요?'))) return;
     navigate(`/schedules/${to.id}?view=${view}`);
   };
+  const problems = errorsByShift(v.issues);
   const fullCount = staff.filter((s) => s.employmentType === 'FULL_TIME').length;
 
   const exportPng = async () => {
@@ -220,37 +231,54 @@ export default function ScheduleEditor() {
         />
       </div>
 
-      {view === 'day' ? (
-        <DayView schedule={draft} staff={staff} store={store} dates={dates} date={date} onDate={(d) => setView('day', d)} onOpen={setDialog} />
-      ) : (
-        <div className="grid gap-4 min-[1760px]:grid-cols-[1fr_320px]">
+      {/* 옆 패널(집계·리포트·작업)은 일간 보기에서도 보인다 */}
+      <div className="grid gap-4 min-[1760px]:grid-cols-[1fr_320px]">
+        {view === 'day' ? (
+          <div className="min-w-0">
+          <DayView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} date={date} onDate={(d) => setView('day', d)} onOpen={setDialog} />
+          </div>
+        ) : (
           <div className="min-w-0">
             <Card className="overflow-x-auto">
               <div ref={gridRef} className="bg-surface">
                 {view === 'month' ? (
                   <MonthView schedule={draft} staff={staff} store={store} onDate={(d) => setView('day', d)} />
                 ) : view === 'person' ? (
-                  <PersonView schedule={draft} staff={staff} store={store} v={v} dates={week} onOpen={setDialog} />
+                  <PersonView schedule={draft} staff={staff} store={store} v={v} problems={problems} dates={week} onOpen={setDialog} />
                 ) : (
-                  <PartView schedule={draft} staff={staff} store={store} dates={week} onOpen={setDialog} />
+                  <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} onOpen={setDialog} />
                 )}
               </div>
             </Card>
             <Legend />
           </div>
+        )}
           <SidePanel
             v={v}
+            id={id}
+            dirty={dirty}
             comment={draft.aiComment}
             actions={
               <div className="flex flex-col gap-2">
                 <div className="flex gap-2">
-                  <Button size="sm" className="flex-1" onClick={exportPng}>
+                  <Button size="sm" className="flex-1" onClick={exportPng} disabled={view === 'day'} title={view === 'day' ? '주간·한 달 보기에서 저장할 수 있습니다' : undefined}>
                     이미지 저장
                   </Button>
                   <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate()}>
                     템플릿으로 저장
                   </Button>
                 </div>
+                {draft.source === 'AI' && (
+                  <Button
+                    size="sm"
+                    disabled={regenerate.isPending}
+                    onClick={() =>
+                      window.confirm('같은 기간·정책으로 새 초안 근무표를 만듭니다. 지금 근무표는 그대로 남습니다. 1~3분 걸립니다. 진행할까요?') && regenerate.mutate()
+                    }
+                  >
+                    {regenerate.isPending ? '생성 중…' : '다시 생성'}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="danger"
@@ -266,11 +294,10 @@ export default function ScheduleEditor() {
               </div>
             }
           />
-        </div>
-      )}
+      </div>
 
       {dialog && <ShiftDialog target={dialog} staff={staff} store={store} onClose={() => setDialog(null)} />}
-      {(save.error || confirm.error || remove.error) && <p className="mt-3 text-sm text-danger">{String((save.error ?? confirm.error ?? remove.error)!.message)}</p>}
+      {(save.error || confirm.error || remove.error || regenerate.error) && <p className="mt-3 text-sm text-danger">{String((save.error ?? confirm.error ?? remove.error ?? regenerate.error)!.message)}</p>}
       {draft.status === 'CONFIRMED' && (
         <p className="mt-3 text-sm text-muted">
           확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
@@ -304,7 +331,45 @@ function Legend() {
   );
 }
 
-function SidePanel({ v, comment, actions }: { v: NonNullable<ReturnType<typeof useValidation>>; comment: string; actions: ReactNode }) {
+function ReportCard({ id, dirty }: { id: number; dirty: boolean }) {
+  const { data: r, error, isPending } = useReport(id);
+  const row = (label: string, n: number) => (
+    <div className="flex justify-between">
+      <span className="text-muted">{label}</span>
+      <span>{won(n)}</span>
+    </div>
+  );
+  return (
+    <Card className="p-4 text-caption">
+      <h3 className="text-sm font-bold">서버 인건비 계산</h3>
+      {dirty && <p className="mt-1.5 text-micro text-muted">마지막으로 저장한 근무표 기준입니다.</p>}
+      {isPending ? (
+        <p className="mt-2 text-muted">불러오는 중…</p>
+      ) : error ? (
+        <p className="mt-2 text-danger">{error.message}</p>
+      ) : (
+        <div className="mt-2 space-y-1">
+          {row('기본급', r.summary.basePay)}
+          {row('주휴수당', r.summary.weeklyHolidayPay)}
+          {r.premiumApplied && row('연장 가산', r.summary.overtimePremium)}
+          {r.premiumApplied && row('야간 가산', r.summary.nightPremium)}
+          <div className="flex justify-between border-t border-line pt-1 font-bold">
+            <span>합계</span>
+            <span>{won(r.summary.totalLaborCost)}</span>
+          </div>
+          {r.summary.holidayPayTargets.length > 0 && (
+            <p className="pt-1 text-muted">주휴수당 대상: {r.summary.holidayPayTargets.map((t) => t.name).join(', ')}</p>
+          )}
+          {r.warnings.map((w) => (
+            <p key={w} className="text-muted">{w}</p>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function SidePanel({ v, id, dirty, comment, actions }: { v: NonNullable<ReturnType<typeof useValidation>>; id: number; dirty: boolean; comment: string; actions: ReactNode }) {
   return (
     <aside className="grid content-start gap-4 lg:grid-cols-3 min-[1760px]:grid-cols-1">
       <Card className="grid grid-cols-2 gap-y-3 p-4 text-caption">
@@ -326,6 +391,8 @@ function SidePanel({ v, comment, actions }: { v: NonNullable<ReturnType<typeof u
         </div>
         <div className="col-span-2">{actions}</div>
       </Card>
+
+      <ReportCard id={id} dirty={dirty} />
 
       {comment && (
         <Card className="p-4">

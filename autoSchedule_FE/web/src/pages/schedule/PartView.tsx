@@ -11,13 +11,14 @@ interface Props {
   schedule: Schedule;
   staff: Staff[];
   store: Store;
+  problems: Map<string, string[]>;
   dates: (string | null)[];
   onOpen: (t: DialogTarget) => void;
 }
 
 const FREE = 'FREE';
 
-export default function PartView({ schedule, staff, store, dates, onOpen }: Props) {
+export default function PartView({ schedule, staff, store, problems, dates, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const nameOf = (id: number) => staff.find((s) => s.id === id)?.name ?? '';
@@ -75,7 +76,7 @@ export default function PartView({ schedule, staff, store, dates, onOpen }: Prop
                     shifts.map((s) => (
                       <div key={s.id}>
                         <div className="mb-0.5 truncate px-0.5 text-micro font-medium">{nameOf(s.staffId)}</div>
-                        <DraggableShift shift={s} store={store} onOpen={() => onOpen({ date: d, shift: s })} />
+                        <DraggableShift shift={s} store={store} problems={problems.get(s.id)} onOpen={() => onOpen({ date: d, shift: s })} />
                       </div>
                     ))}
                 </DropCell>

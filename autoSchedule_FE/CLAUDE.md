@@ -24,6 +24,7 @@
   - 생성된 근무(고정 근무, 자동 채우기, AI 생성)는 날짜 → 시작 시각 순이다(`sortShifts`).
   - 알바생: `availableParts[요일][]`(0=월)는 고정 근무 파트다. 고른 칸에는 반드시 배치한다.
   - 직원: `workHours`는 요일별 `{start,end}|null` 배열(고정 근무)이다.
+  - 휴무 요청: `daysOff`(`YYYY-MM-DD` 배열, 직원·알바생 공통). 그 날은 `canWork`가 false라 R-01 오류가 나고, `fixedShifts`·백엔드 미리 채우기·AI 생성·템플릿 적용이 근무를 넣지 않는다. 예전 데이터에는 값이 없을 수 있어 `isDayOff`로 읽는다.
 - 근무표는 달력 기준 한 달(1일~말일)이다. 화면은 주(월~일) 탭으로 나눈다(`weeksOf`).
 
 ## 근무표 생성
@@ -32,7 +33,7 @@
   - `fixedShifts`(`src/lib/rules.ts`): 고정 근무(직원 요일별 시각, 알바생 고른 파트)를 깐다. 에디터의 자동 채우기가 쓴다. 직접 만들기의 미리 채우기는 백엔드 `prefillFixed`가 같은 규칙으로 한다.
   - `autoFill`(`src/lib/autofill.ts`): 에디터의 "자동 채우기". 기존 근무는 유지하고 고정 근무만 더한다. 필요 인원으로 사람을 더 넣지 않는다.
   - 필요 인원은 파트별 `required`이고, 겹치는 파트는 더한다(`requiredAt`).
-- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 에디터 안의 평가 UI(부족/충족, 블록별 규칙 위반 표시)는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
+- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 규칙 위반(`severity: error`)이 있는 근무 블록은 주간·일간 보기에서 빨간 테두리와 사유(`title`, 스크린리더 문구)로 표시한다(`lib/issues.ts` `errorsByShift`). 부족/충족 평가 UI는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
 
 ## 화면 (라우트 → 파일)
 - 로그인·회원가입: `/login`·`/signup` → `pages/Auth.tsx`. 로그인 가드는 `components/Layout.tsx`.
@@ -44,7 +45,8 @@
 - 에디터: `/schedules/:id` → `pages/schedule/ScheduleEditor.tsx`.
   - 처음 여는 보기는 1024px 이상이면 인원별, 미만이면 일간이다(주간 표가 가로로 넘쳐서).
   - 보기: 한 달(`MonthView`), 파트별, 인원별, 일간(06–24시, 익일 마감·자정 넘는 근무가 있으면 그 시각까지 늘림). 인원별 보기의 알바생은 고정 근무 파트 순서로 나열한다(`sortByPart`).
-  - 기능: 전월·익월 이동, 자동 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(오른쪽 패널, 확인 후 목록으로).
+  - 기능: 전월·익월 이동, 자동 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(옆 패널, 확인 후 목록으로).
+  - 옆 패널(모든 보기): 집계, 인건비 리포트(`GET /api/schedules/{id}/report`, 저장된 근무표 기준이라 저장·확정 때 다시 불러온다), AI 브리핑, 이미지 저장·템플릿 저장·다시 생성(AI로 만든 근무표만, 새 초안을 만든다)·삭제.
 - 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 근무 파트 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
 - 템플릿: `/templates`.
 - 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.

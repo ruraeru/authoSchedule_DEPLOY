@@ -164,6 +164,10 @@ public class AiSchedulePipeline {
                 violations.add(tag + ": 생성 기간(" + ctx.month() + ") 밖의 날짜입니다.");
                 continue;
             }
+            if (st.daysOff().contains(date)) {
+                violations.add(tag + ": 휴무 요청일입니다.");
+                continue;
+            }
             Weekday wd = Weekday.of(date.getDayOfWeek());
 
             int start;

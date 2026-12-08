@@ -111,19 +111,24 @@ export function ShiftBlock({
   sub,
   onClick,
   className,
+  problems,
 }: {
   kind: BlockKind;
   title: ReactNode;
   sub?: ReactNode;
   onClick?: () => void;
   className?: string;
+  /** 규칙 위반 사유(error). 있으면 빨간 테두리와 title·스크린리더 문구를 단다 */
+  problems?: string[];
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cx('block w-full rounded-md px-2.5 py-2 text-left leading-tight hover:brightness-[0.97]', blockClass[kind], className)}
+      title={problems?.join('\n')}
+      className={cx('block w-full rounded-md px-2.5 py-2 text-left leading-tight hover:brightness-[0.97]', blockClass[kind], problems && 'ring-2 ring-inset ring-danger', className)}
     >
+      {problems && <span className="sr-only">규칙 위반: {problems.join(', ')}. </span>}
       <span className="block truncate text-xs font-medium">{title}</span>
       {sub && <span className="mt-0.5 block truncate text-xs">{sub}</span>}
     </button>
