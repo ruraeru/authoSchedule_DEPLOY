@@ -83,7 +83,7 @@ public class AiScheduleService {
             }
             staff.put(w.getId(), new StaffInfo(w.getId(), w.getName(), w.isFullTime(), w.isMinor(), w.getHourlyWage(),
                     w.getTitle(), w.getContractWeeklyHours(), w.getMinWeeklyHours(), w.getMaxWeeklyHours(),
-                    partsByDay, fixedByDay));
+                    partsByDay, fixedByDay, Set.copyOf(w.getDaysOff())));
         }
 
         Map<Long, PartInfo> parts = new LinkedHashMap<>();

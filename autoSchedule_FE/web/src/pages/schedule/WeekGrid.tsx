@@ -55,7 +55,7 @@ export function DropCell({ id, children, onEmptyClick, empty }: { id: string; ch
   );
 }
 
-export function DraggableShift({ shift, store, onOpen }: { shift: Shift; store: Store; onOpen: () => void }) {
+export function DraggableShift({ shift, store, onOpen, problems }: { shift: Shift; store: Store; onOpen: () => void; problems?: string[] }) {
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({ id: shift.id });
   const { title, sub } = blockText(shift, store);
   return (
@@ -66,7 +66,7 @@ export function DraggableShift({ shift, store, onOpen }: { shift: Shift; store: 
       style={transform ? { transform: `translate(${transform.x}px, ${transform.y}px)` } : undefined}
       className={cx('touch-none', isDragging && 'relative z-20 opacity-80 shadow-lg')}
     >
-      <ShiftBlock kind={blockKind(shift, store)} title={title} sub={sub} onClick={onOpen} />
+      <ShiftBlock kind={blockKind(shift, store)} title={title} sub={sub} onClick={onOpen} problems={problems} />
     </div>
   );
 }

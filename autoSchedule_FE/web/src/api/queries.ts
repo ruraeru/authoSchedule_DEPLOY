@@ -6,6 +6,7 @@ export const keys = {
   staff: ['staff'] as const,
   schedules: ['schedules'] as const,
   schedule: (id: number) => ['schedules', id] as const,
+  report: (id: number) => ['schedules', id, 'report'] as const,
   templates: ['templates'] as const,
 };
 
@@ -14,3 +15,4 @@ export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: api.list
 export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: api.listSchedules });
 export const useSchedule = (id: number) => useQuery({ queryKey: keys.schedule(id), queryFn: () => api.getSchedule(id) });
 export const useTemplates = () => useQuery({ queryKey: keys.templates, queryFn: api.listTemplates });
+export const useReport = (id: number) => useQuery({ queryKey: keys.report(id), queryFn: () => api.getReport(id) });

@@ -8,6 +8,7 @@ import com.example.autoschedule.entity.Weekday;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.*;
 
@@ -41,7 +42,7 @@ class AiSchedulePipelineTest {
 
     static AiContext ctx() {
         StaffInfo staff = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null,
-                Map.of(Weekday.MON, List.of(7L)), Map.of());
+                Map.of(Weekday.MON, List.of(7L)), Map.of(), Set.of());
         return new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, staff),
                 Map.of(7L, new PartInfo(7, "open", 600, 840, 0)), Map.of(), List.of(),
                 Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS, false);
@@ -54,7 +55,7 @@ class AiSchedulePipelineTest {
     @Test
     void overnightPartFitsOvernightStoreHours() {
         StaffInfo staff = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null,
-                Map.of(Weekday.MON, List.of(8L)), Map.of());
+                Map.of(Weekday.MON, List.of(8L)), Map.of(), Set.of());
         AiContext c = new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, staff),
                 Map.of(8L, new PartInfo(8, "night", 1320, 1560, 0)),
                 Map.of(Weekday.MON, new AiContext.DayHours(600, 1560)), List.of(),
@@ -106,5 +107,35 @@ class AiSchedulePipelineTest {
         var r = pipeline(client).run(ctx());
         assertThat(r.lines()).hasSize(1);
         assertThat(client.calls).isEqualTo(2);
+    }
+
+    static AiContext ctxWithDayOff(LocalDate off) {
+        StaffInfo staff = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null,
+                Map.of(Weekday.MON, List.of(7L)), Map.of(), Set.of(off));
+        return new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, staff),
+                Map.of(7L, new PartInfo(7, "open", 600, 840, 0)), Map.of(), List.of(),
+                Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS, false);
+    }
+
+    @Test
+    void dropsLinesOnDayOff() {
+        // 11-02(월)은 휴무 요청일, 11-09(월)은 평일 근무
+        String reply = "{\"shifts\":[{\"staffId\":1,\"date\":\"2026-11-02\",\"partId\":\"7\"},"
+                + "{\"staffId\":1,\"date\":\"2026-11-09\",\"partId\":\"7\"}],\"notes\":\"\"}";
+        var client = new FakeClient(reply);
+        var r = pipeline(client).run(ctxWithDayOff(LocalDate.of(2026, 11, 2)));
+        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::date).containsExactly(LocalDate.of(2026, 11, 9));
+        assertThat(r.removedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void promptListsDayOffWithinPeriodOnly() {
+        var ctx = ctxWithDayOff(LocalDate.of(2026, 11, 2));
+        var staff = ctx.staff().get(1L);
+        var withOutside = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null, staff.partsByDay(),
+                staff.fixedByDay(), Set.of(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 24)));
+        var c = new AiContext(1L, ctx.scale(), ctx.month(), Map.of(1L, withOutside), ctx.parts(), ctx.hours(), ctx.demand(),
+                ctx.weeklyHolidayPay(), ctx.priority(), false);
+        assertThat(AiPromptBuilder.buildInput(c).staff().get(0).daysOff()).containsExactly("2026-11-02");
     }
 }

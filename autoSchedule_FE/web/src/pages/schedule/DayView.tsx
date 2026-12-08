@@ -12,6 +12,7 @@ interface Props {
   schedule: Schedule;
   staff: Staff[];
   store: Store;
+  problems: Map<string, string[]>;
   dates: string[];
   date: string;
   onDate: (d: string) => void;
@@ -37,7 +38,7 @@ const barClass: Record<string, string> = {
   leave: 'bg-bg border-line text-muted',
 };
 
-export default function DayView({ schedule, staff, store, dates, date, onDate, onOpen }: Props) {
+export default function DayView({ schedule, staff, store, problems, dates, date, onDate, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [preview, setPreview] = useState<Shift | null>(null);
@@ -154,15 +155,17 @@ export default function DayView({ schedule, staff, store, dates, date, onDate, o
                   {mine.map((s) => {
                     const kind = blockKind(s, store);
                     const br = breakRange(s);
+                    const bad = problems.get(s.id);
                     return (
                       <div
                         key={s.id}
-                        className={cx('absolute inset-y-2 rounded-md border-[1.5px] select-none touch-none', barClass[kind], drag?.orig.id === s.id && 'shadow-md')}
+                        className={cx('absolute inset-y-2 rounded-md border-[1.5px] select-none touch-none', barClass[kind], bad && 'ring-2 ring-danger', drag?.orig.id === s.id && 'shadow-md')}
                         style={{ left: pct(toMin(s.start)), width: `${((toMin(s.end) - toMin(s.start)) / span) * 100}%` }}
                         onPointerDown={(e) => begin(e, 'move', s)}
                         onDoubleClick={() => onOpen({ date, shift: s })}
-                        title="드래그: 이동 · 양 끝: 출퇴근 조정 · 더블클릭: 상세 편집"
+                        title={bad ? bad.join('\n') : '드래그: 이동 · 양 끝: 출퇴근 조정 · 더블클릭: 상세 편집'}
                       >
+                        {bad && <span className="sr-only">규칙 위반: {bad.join(', ')}</span>}
                         {br && (
                           <span
                             onPointerDown={(e) => begin(e, 'break', s)}

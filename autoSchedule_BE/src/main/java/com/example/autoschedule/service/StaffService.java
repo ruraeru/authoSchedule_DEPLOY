@@ -16,7 +16,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -125,6 +127,8 @@ public class StaffService {
         List<WorkerAvailability> rows = partTime
                 ? partRows(store, worker, r.availableParts())
                 : fixedRows(worker, r.workHours());
+        worker.getDaysOff().clear();
+        worker.getDaysOff().addAll(parseDaysOff(r.daysOff()));
         worker.getAvailability().clear();
         worker.getAvailability().addAll(rows);
         workerRepository.saveAndFlush(worker);
@@ -227,7 +231,24 @@ public class StaffService {
                 ? List.of(w.getMinWeeklyHours(), w.getMaxWeeklyHours()) : null;
         // 프론트 타입이 title/phone 을 string 으로 보므로 비어 있으면 빈 문자열로 돌려준다.
         return new StaffDto.Response(w.getId(), w.getName(), w.getEmploymentType(), orEmpty(w.getTitle()), w.getHourlyWage(),
-                w.isMinor(), w.getContractWeeklyHours(), preferred, availableParts, workHours, orEmpty(w.getPhone()));
+                w.isMinor(), w.getContractWeeklyHours(), preferred, availableParts, workHours, orEmpty(w.getPhone()),
+                w.getDaysOff().stream().sorted().map(LocalDate::toString).toList());
+    }
+
+    /** 휴무 요청 날짜 문자열을 검사해 중복 없이 돌려준다. 없으면 빈 집합. */
+    static Set<LocalDate> parseDaysOff(List<String> raw) {
+        Set<LocalDate> out = new HashSet<>();
+        if (raw == null) {
+            return out;
+        }
+        for (String s : raw) {
+            try {
+                out.add(LocalDate.parse(s));
+            } catch (DateTimeParseException | NullPointerException e) {
+                throw ApiException.badRequest("휴무 날짜는 YYYY-MM-DD 형식이어야 합니다: " + s);
+            }
+        }
+        return out;
     }
 
     private static Long parseId(String id) {

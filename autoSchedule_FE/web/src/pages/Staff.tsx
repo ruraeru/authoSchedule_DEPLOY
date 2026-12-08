@@ -27,6 +27,7 @@ const blank = (type: EmploymentType): Staff => ({
   availableParts: Array.from({ length: 7 }, () => []),
   workHours: type === 'FULL_TIME' ? defaultHours() : null,
   phone: '',
+  daysOff: [],
 });
 
 export default function StaffPage() {
@@ -103,6 +104,7 @@ export default function StaffPage() {
 function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts: Part[]; minWage: number; onClose: () => void }) {
   const qc = useQueryClient();
   const [s, setS] = useState(initial);
+  const [newOff, setNewOff] = useState('');
   const set = (p: Partial<Staff>) => setS((x) => ({ ...x, ...p }));
   const done = () => {
     qc.invalidateQueries({ queryKey: keys.staff });
@@ -114,6 +116,13 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
   const save = useMutation({ mutationFn: () => api.saveStaff(s), onSuccess: done });
   const remove = useMutation({ mutationFn: () => api.deleteStaff(s.id), onSuccess: done });
   const full = s.employmentType === 'FULL_TIME';
+  const daysOff = s.daysOff ?? [];
+  // 오름차순, 중복 없음
+  const addOff = () => {
+    if (!newOff) return;
+    set({ daysOff: [...new Set([...daysOff, newOff])].sort() });
+    setNewOff('');
+  };
   const wh = s.workHours ?? defaultHours();
   const noDay = wh.every((w) => !w);
   const badHours = full && (noDay || wh.some((w) => w && w.start >= w.end));
@@ -255,6 +264,31 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
               ))}
             </div>
           </div>
+        )}
+      </div>
+
+      <div>
+        <div className="mb-1.5 flex items-baseline justify-between">
+          <span className="text-caption font-medium">휴무 요청</span>
+          <span className="text-micro text-muted">이 날짜에는 근무를 배치하지 않습니다</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <input type="date" aria-label="휴무 날짜" className={cx(inputBase, 'h-8 flex-1')} value={newOff} onChange={(e) => setNewOff(e.target.value)} />
+          <Button size="sm" onClick={addOff} disabled={!newOff}>
+            추가
+          </Button>
+        </div>
+        {daysOff.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {daysOff.map((d) => (
+              <li key={d} className="flex items-center gap-1 rounded-control bg-brand-subtle py-1 pl-2.5 pr-1.5 text-caption tabular-nums">
+                {d}
+                <button onClick={() => set({ daysOff: daysOff.filter((x) => x !== d) })} className="text-muted hover:text-ink" aria-label={`${d} 휴무 삭제`}>
+                  <Icon name="x" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
 

@@ -1,5 +1,5 @@
 // REST API (PRD §10). Spring Boot 서버(/api)로 요청한다.
-import type { GenerateRequest, Schedule, Staff, Store, Template } from '../types';
+import type { GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
 
@@ -52,6 +52,8 @@ export const api = {
   deleteSchedule: (id: number): Promise<null> => http('DELETE', `/schedules/${id}`),
   generateSchedule: (req: GenerateRequest): Promise<Schedule> =>
     http('POST', '/schedules/generate', req),
+
+  getReport: (id: number): Promise<ScheduleReport> => http('GET', `/schedules/${id}/report`),
 
   listTemplates: (): Promise<Template[]> => http('GET', '/templates'),
   saveTemplate: (name: string, scheduleId: number): Promise<Template> =>

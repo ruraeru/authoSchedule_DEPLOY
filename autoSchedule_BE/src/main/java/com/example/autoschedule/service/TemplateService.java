@@ -149,10 +149,11 @@ public class TemplateService {
 
     // ---------------------------------------------------------------- 삽입 공통
 
-    private record Outcome(int inserted, int missingStaff, int ruleSkipped, int availabilityWarnings) {
+    private record Outcome(int inserted, int missingStaff, int ruleSkipped, int availabilityWarnings, int dayOffSkipped) {
         List<String> warnings() {
             List<String> w = new ArrayList<>();
             if (missingStaff > 0) w.add("삭제된 구성원의 근무 " + missingStaff + "건은 제외했습니다.");
+            if (dayOffSkipped > 0) w.add("휴무 요청일이라 " + dayOffSkipped + "건은 제외했습니다.");
             if (ruleSkipped > 0) w.add("근로 규칙(겹침·연소자 제한 등)에 맞지 않아 " + ruleSkipped + "건은 제외했습니다.");
             if (availabilityWarnings > 0) w.add("근무 가능 파트와 맞지 않는 근무가 " + availabilityWarnings + "건 있으니 확인해 주세요.");
             return w;
@@ -171,7 +172,7 @@ public class TemplateService {
 
         List<WorkBlock> accepted = schedule.getShifts().stream().map(WorkBlock::of)
                 .collect(Collectors.toCollection(ArrayList::new));
-        int inserted = 0, missing = 0, skipped = 0, availability = 0;
+        int inserted = 0, missing = 0, skipped = 0, availability = 0, dayOff = 0;
 
         // 연차를 먼저 넣는다: 같은 사람·날짜의 근무는 연차에 밀려 들어가지 않는다.
         Set<String> leaveKeys = new HashSet<>();
@@ -201,6 +202,10 @@ public class TemplateService {
                 continue;
             }
             if (leaveKeys.contains(w.getId() + "|" + p.date())) continue;
+            if (w.getDaysOff().contains(p.date())) {
+                dayOff++;
+                continue;
+            }
 
             Part part = null;
             if (item.partId() != null && !item.partId().isBlank()) {
@@ -229,7 +234,7 @@ public class TemplateService {
                 skipped++;
             }
         }
-        return new Outcome(inserted, missing, skipped, availability);
+        return new Outcome(inserted, missing, skipped, availability, dayOff);
     }
 
     // ---------------------------------------------------------------- 순수 변환 (테스트 대상)

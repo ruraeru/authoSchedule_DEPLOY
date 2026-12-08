@@ -199,3 +199,33 @@ describe('파트 정렬', () => {
     expect(out.map((s) => `${s.date} ${s.start}`)).toEqual(out.map((s) => `${s.date} ${s.start}`).sort());
   });
 });
+
+describe('휴무 요청', () => {
+  const OFF = '2026-11-04'; // 수요일
+  const withOff = (i: number) => ({ ...seedStaff[i], daysOff: [OFF] });
+
+  it('canWork: 휴무일이면 직원도 알바생도 불가, 다른 날은 그대로', () => {
+    expect(canWork(withOff(0), seedStore, { date: OFF, start: '10:00', end: '18:00', partId: null })).toBe(false);
+    expect(canWork(withOff(2), seedStore, { date: OFF, start: '08:00', end: '12:00', partId: 'OPEN' })).toBe(false);
+    expect(canWork(withOff(2), seedStore, { date: '2026-11-05', start: '08:00', end: '12:00', partId: 'OPEN' })).toBe(true);
+  });
+  it('daysOff가 없는 옛 데이터는 빈 목록으로 본다', () => {
+    const old = { ...seedStaff[0], daysOff: undefined } as unknown as typeof seedStaff[0];
+    expect(canWork(old, seedStore, { date: OFF, start: '10:00', end: '18:00', partId: null })).toBe(true);
+  });
+  it('fixedShifts: 휴무일에는 고정 근무를 깔지 않는다', () => {
+    const staff = [withOff(0), withOff(2)];
+    let n = 0;
+    const out = fixedShifts(seedStore, staff, weekDates(SEED_WEEK), () => `d${++n}`);
+    expect(out.some((s) => s.date === OFF)).toBe(false);
+    expect(out.some((s) => s.date === '2026-11-03')).toBe(true);
+  });
+  it('validate: 휴무일 근무는 R-01 오류로 휴무 요청임을 알린다', () => {
+    const shift: Shift = { id: 'off1', staffId: 3, date: OFF, start: '08:00', end: '12:00', partId: 'OPEN', breakStart: null, breakMinutes: 30, tentative: false };
+    const v = validate({ ...seedSchedule, shifts: [shift] }, [withOff(2)], seedStore, dates);
+    const r01 = v.issues.filter((i) => i.ruleId === 'R-01' && i.shiftId === 'off1');
+    expect(r01).toHaveLength(1);
+    expect(r01[0].severity).toBe('error');
+    expect(r01[0].message).toContain('휴무 요청');
+  });
+});

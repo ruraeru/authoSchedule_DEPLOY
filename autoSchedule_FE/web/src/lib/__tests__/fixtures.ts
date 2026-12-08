@@ -35,6 +35,7 @@ const person = (p: Partial<Staff> & Pick<Staff, 'id' | 'name'>): Staff => ({
   isMinor: false,
   availableParts: everyDay(),
   phone: '010-0000-0000',
+  daysOff: [],
   ...p,
 });
 

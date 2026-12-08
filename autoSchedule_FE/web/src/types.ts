@@ -22,6 +22,8 @@ export interface Staff {
   /** 직원 고정 근무. 요일별(0=월) 출퇴근 시각, null이면 쉬는 날. 전체가 null이면 시간 자유 */
   workHours?: (WorkTime | null)[] | null;
   phone: string;
+  /** 휴무 요청: 일할 수 없는 날짜(YYYY-MM-DD). 옛 데이터에는 없을 수 있다 */
+  daysOff: string[];
 }
 
 export type PartTone = 'open' | 'middle' | 'close';
@@ -124,4 +126,24 @@ export interface Issue {
 export interface User {
   name: string;
   email: string;
+}
+
+/** GET /api/schedules/{id}/report: 저장된 근무표 기준, 서버가 계산한 인건비 (금액 원) */
+export interface ScheduleReport {
+  scheduleId: number;
+  month: string;
+  status: Schedule['status'];
+  /** 5인 이상이라 연장·야간 가산을 계산에 넣었는지 */
+  premiumApplied: boolean;
+  summary: {
+    totalWorkHours: number;
+    basePay: number;
+    weeklyHolidayPay: number;
+    overtimePremium: number;
+    nightPremium: number;
+    totalLaborCost: number;
+    holidayPayTargetCount: number;
+    holidayPayTargets: { workerId: number; name: string; qualifyingWeeks: number }[];
+  };
+  warnings: string[];
 }

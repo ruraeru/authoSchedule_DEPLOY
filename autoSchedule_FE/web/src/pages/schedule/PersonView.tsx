@@ -13,11 +13,12 @@ interface Props {
   staff: Staff[];
   store: Store;
   v: Validation;
+  problems: Map<string, string[]>;
   dates: (string | null)[];
   onOpen: (t: DialogTarget) => void;
 }
 
-export default function PersonView({ schedule, staff, store, v, dates, onOpen }: Props) {
+export default function PersonView({ schedule, staff, store, v, problems, dates, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
@@ -61,7 +62,7 @@ export default function PersonView({ schedule, staff, store, v, dates, onOpen }:
                 <>
                   {leave && <ShiftBlock kind="leave" title="연차" sub="8h 유급" onClick={() => onOpen({ date: d, staffId: p.id })} />}
                   {shifts.map((s) => (
-                    <DraggableShift key={s.id} shift={s} store={store} onOpen={() => onOpen({ date: d, shift: s })} />
+                    <DraggableShift key={s.id} shift={s} store={store} problems={problems.get(s.id)} onOpen={() => onOpen({ date: d, shift: s })} />
                   ))}
                 </>
               )}
