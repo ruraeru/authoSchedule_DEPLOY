@@ -25,7 +25,11 @@ export default function Dashboard() {
     return (
       <div>
         <PageHeader title="대시보드" actions={newButton} />
-        <Card className="p-10 text-center text-sm text-muted">아직 근무표가 없습니다. 조건만 고르면 AI가 한 달 근무표를 만들어 드려요.</Card>
+        {/* card-feature-yellow-bold: 강조 배너 */}
+        <div className="rounded-card bg-banner p-8">
+          <h2 className="text-xl font-semibold">아직 근무표가 없습니다</h2>
+          <p className="mt-1.5 text-sm">조건만 고르면 AI가 한 달 근무표를 만들고, 주휴수당과 예상 인건비까지 계산합니다.</p>
+        </div>
       </div>
     );
 
@@ -70,7 +74,7 @@ export default function Dashboard() {
       <Card className="px-6 pt-5 pb-6">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-bold">
+            <h2 className="font-semibold">
               {day === today ? '오늘' : '첫날'} · {dayLabel(day)}
             </h2>
             <p className="text-xs text-muted">
@@ -98,7 +102,7 @@ export default function Dashboard() {
       {fullTime.length > 0 && (
         <Card>
           <div className="flex items-center justify-between border-b border-line px-6 py-4">
-            <h2 className="font-bold">직원 근무 현황</h2>
+            <h2 className="font-semibold">직원 근무 현황</h2>
             <span className="text-xs text-muted">
               {md(days[0])}–{md(days[days.length - 1])} · 출근 시간이 날마다 달라요
             </span>

@@ -1,49 +1,57 @@
 @import "tailwindcss";
 
-/* Figma "Design System" 페이지 DS Primitives·DS Semantic 변수와 1:1 대응.
-   틀(사이드바·카드·버튼)은 무채색, 색은 근무 데이터(파트·직원·상태)에만 쓴다. */
+/* DESIGN.md(Notion 분석)의 토큰을 따른다. 이름은 역할, 값은 DESIGN.md의 colors·rounded·typography.
+   보라(brand)는 화면의 주요 버튼에만, 파스텔 틴트는 근무 데이터(파트·직원·상태)에 쓴다. */
 @theme {
-  --font-sans: "Noto Sans KR", system-ui, sans-serif;
-  --color-bg: #f3f5f7;
-  --color-surface: #ffffff;
-  --color-line: #e3e6ea;
-  --color-line-strong: #d1d5db;
-  --color-ink: #1b1d1f;
-  --color-muted: #5c6064;
-  /* 브랜드 = 검정. 선택·주요 버튼·진행률이 무채색으로 남게 한다 */
-  --color-brand: #1b1d1f;
-  --color-brand-subtle: #eceef1;
-  --color-danger: #8f1d18;
-  --color-danger-subtle: #fde2e1;
-  --color-warning: #6b4e00;
-  --color-warning-subtle: #fff1c2;
-  --color-success: #247b50;
-  --color-success-subtle: #e3f4ea;
-  /* 파트: 파스텔 바탕(-bg) + 같은 계열 진한 글자 */
-  --color-open: #6b4e00;
-  --color-open-bg: #fff1c2;
+  /* Notion Sans 대신 Inter, 한글은 Noto Sans KR */
+  --font-sans: "Inter", "Noto Sans KR", system-ui, sans-serif;
+  --color-bg: #f6f5f4; /* surface: 사이드바·통계 띠·hover */
+  --color-surface: #ffffff; /* canvas */
+  --color-line: #e5e3df; /* hairline */
+  --color-line-strong: #c8c4be; /* hairline-strong: 입력칸·보조 버튼 */
+  --color-ink: #1a1a1a;
+  --color-muted: #5d5b54; /* slate */
+  --color-brand: #5645d4; /* primary */
+  --color-brand-pressed: #4534b3;
+  --color-brand-subtle: #f0eeec; /* card-tint-gray: 선택·중립 배지 */
+  --color-navy: #0a1530; /* brand-navy: 로그인 히어로 */
+  --color-on-navy-muted: #a4a097;
+  --color-link: #0075de;
+  --color-banner: #f9e79f; /* card-tint-yellow-bold: 강조 배너 */
+  /* 상태: 틴트 바탕 + 같은 계열 진한 글자 */
+  --color-danger: #a61b1b;
+  --color-danger-subtle: #fde0ec; /* card-tint-rose */
+  --color-warning: #793400; /* brand-orange-deep */
+  --color-warning-subtle: #ffe8d4; /* card-tint-peach */
+  --color-success: #1d6b33;
+  --color-success-subtle: #d9f3e1; /* card-tint-mint */
+  /* 파트·직원: card-tint 바탕(-bg) + 진한 글자 */
+  --color-open: #523410; /* brand-brown */
+  --color-open-bg: #fef7d6; /* card-tint-yellow */
   --color-middle: #1d5a3c;
-  --color-middle-bg: #d6f2e2;
+  --color-middle-bg: #d9f3e1; /* card-tint-mint */
   --color-close: #1f416d;
-  --color-close-bg: #dce9fb;
-  --color-staff: #7d3418;
-  --color-staff-bg: #fde4d8;
-  /* 글자 단계: DESIGN.md typography(micro·caption·heading-4·heading-3)에서 가져왔다. 나머지는 Tailwind 기본(xs 12, sm 14, base 16, lg 18) */
+  --color-close-bg: #dcecfa; /* card-tint-sky */
+  --color-staff: #391c57; /* brand-purple-800 */
+  --color-staff-bg: #e6e0f5; /* card-tint-lavender */
+  /* 글자 단계. 나머지는 Tailwind 기본(xs 12, sm 14, base 16, lg 18) */
   --text-micro: 11px;
   --text-micro--line-height: 1.4;
   --text-caption: 13px;
   --text-caption--line-height: 1.4;
-  --text-title: 22px;
-  --text-title--line-height: 1.3;
-  --text-display: 28px;
-  --text-display--line-height: 1.25;
-  /* 둥글기: 입력칸·메뉴 10, 카드·모달 20. 버튼은 알약(rounded-full) */
-  --radius-control: 10px;
-  --radius-card: 20px;
-  /* 그림자는 모달에만 쓴다 */
-  --shadow-modal: 0 12px 32px -4px rgb(27 29 31 / 0.12), 0 2px 6px rgb(27 29 31 / 0.06);
+  --text-title: 28px; /* heading-3: 페이지 제목 */
+  --text-title--line-height: 1.25;
+  --text-display: 36px; /* heading-2: 답이 되는 수치 */
+  --text-display--line-height: 1.2;
+  --text-display--letter-spacing: -0.5px;
+  /* 둥글기: 버튼·입력칸 8(md), 카드·모달 12(lg). 알약(rounded-full)은 탭·상태 표시에만 */
+  --radius-control: 8px;
+  --radius-card: 12px;
+  /* 그림자: 모달(level 4), 히어로 위 카드(level 3) */
+  --shadow-modal: 0 16px 48px -8px rgb(15 15 15 / 0.16);
+  --shadow-mockup: 0 24px 48px -8px rgb(15 15 15 / 0.2);
 }
 
 body {
-  @apply bg-bg text-ink antialiased;
+  @apply bg-surface text-ink antialiased;
 }
