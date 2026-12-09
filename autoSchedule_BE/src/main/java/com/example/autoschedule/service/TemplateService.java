@@ -188,10 +188,8 @@ public class TemplateService {
                 .collect(Collectors.toMap(Worker::getId, w -> w));
         Map<Long, Part> parts = partRepository.findByStoreIdOrderByStartTime(store.getId()).stream()
                 .collect(Collectors.toMap(Part::getId, p -> p));
-        Set<String> allowed = new HashSet<>();
-        for (WorkerAvailability a : availabilityRepository.findByWorkerIdIn(workers.keySet())) {
-            if (a.getPart() != null) allowed.add(a.getWorker().getId() + "|" + a.getDayOfWeek() + "|" + a.getPart().getId());
-        }
+        Map<Long, PartTables> tables = PartTables.of(availabilityRepository.findByWorkerIdIn(workers.keySet()),
+                availabilityRepository.findMonthRowsByWorkerIdIn(workers.keySet()));
 
         List<WorkBlock> accepted = schedule.getShifts().stream().map(WorkBlock::of)
                 .collect(Collectors.toCollection(ArrayList::new));
@@ -247,7 +245,7 @@ public class TemplateService {
                 trial.add(WorkBlock.of(shift));
                 ShiftValidator.validate(trial);
 
-                if (part != null && !allowed.contains(w.getId() + "|" + Weekday.of(p.date().getDayOfWeek()) + "|" + part.getId())) {
+                if (part != null && !tables.getOrDefault(w.getId(), PartTables.NONE).on(p.date()).contains(part.getId())) {
                     availability++;
                 }
                 accepted = trial;

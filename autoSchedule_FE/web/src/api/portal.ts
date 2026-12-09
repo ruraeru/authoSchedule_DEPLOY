@@ -76,7 +76,10 @@ export const portal = {
   entry: (code: string) => call<{ storeName: string; staff: PortalName[] }>(code, 'GET', ''),
   login: (code: string, staffId: number, pin: string) => call<PortalSession>(code, 'POST', '/login', { staffId, pin }),
   me: (code: string) => call<PortalMe>(code, 'GET', '/me'),
-  submit: (code: string, body: Pick<Staff, 'availableParts' | 'daysOff'>) => call<PortalMe>(code, 'PUT', '/me/availability', body),
+  /** month("YYYY-MM")가 있으면 availableParts 는 그 달만의 표로 저장되고 기본 표는 그대로다 */
+  submit: (code: string, body: Pick<Staff, 'availableParts' | 'daysOff'> & { month?: string }) => call<PortalMe>(code, 'PUT', '/me/availability', body),
+  /** 그 달만의 표를 지워 기본 표로 되돌린다 */
+  removeMonth: (code: string, month: string) => call<PortalMe>(code, 'DELETE', `/me/availability/${month}`),
   schedules: (code: string) => call<PortalSchedules>(code, 'GET', '/schedules'),
   /** 내 근무 하나를 빼 달라고 사장님께 요청한다 */
   requestCover: (code: string, shiftId: string, reason: string) => call<PortalCover>(code, 'POST', '/cover-requests', { shiftId, reason }),

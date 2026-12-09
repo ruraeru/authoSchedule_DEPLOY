@@ -23,7 +23,7 @@ export default function PersonView({ schedule, staff, store, v, problems, dates,
   const edit = useEditor((s) => s.edit);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
-  const partTime = sortByPart(staff.filter((s) => s.employmentType === 'PART_TIME'), store.parts);
+  const partTime = sortByPart(staff.filter((s) => s.employmentType === 'PART_TIME'), store.parts, schedule.periodStart);
 
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over) return;

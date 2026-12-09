@@ -7,7 +7,7 @@ import PageHeader from '../components/PageHeader';
 import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortParts } from '../lib/rules';
 import ShareLink from '../components/ShareLink';
-import { DAY_LABELS, md } from '../lib/time';
+import { addMonths, DAY_LABELS, md, monthOf, ymd } from '../lib/time';
 import type { EmploymentType, Part, Staff, WorkTime } from '../types';
 
 type Filter = 'ALL' | EmploymentType | 'RETIRED';
@@ -17,6 +17,15 @@ const PART_TONE: Record<string, string> = { open: 'bg-open-bg text-open', middle
 const DEFAULT_TIME: WorkTime = { start: '09:00', end: '18:00' };
 // 기본은 월~금 09–18
 const defaultHours = () => DAY_LABELS.map((_, i) => (i < 5 ? { ...DEFAULT_TIME } : null));
+
+const THIS_MONTH = () => monthOf(ymd(new Date())).slice(0, 7);
+/** "1월", 올해가 아니면 "27년 1월" */
+const monthName = (m: string) => `${m.slice(0, 4) === THIS_MONTH().slice(0, 4) ? '' : `${m.slice(2, 4)}년 `}${Number(m.slice(5))}월`;
+/** 이번 달부터의 달별 가능 시간: "1·2월 따로". 없으면 빈 문자열 */
+const monthHint = (s: Staff) => {
+  const months = Object.keys(s.monthParts ?? {}).filter((m) => m >= THIS_MONTH()).sort();
+  return months.length ? `${months.map((m) => Number(m.slice(5))).join('·')}월 따로` : '';
+};
 
 const blank = (type: EmploymentType): Staff => ({
   id: 0,
@@ -104,6 +113,7 @@ export default function StaffPage() {
                     ) : (
                       <span className="text-muted">{s.employmentType === 'FULL_TIME' ? '–' : '미제출'}</span>
                     )}
+                    {s.employmentType === 'PART_TIME' && monthHint(s) && <span className="whitespace-nowrap text-muted"> · {monthHint(s)}</span>}
                   </td>
                   <td className="hidden px-4 py-3 text-muted sm:table-cell">{s.phone}</td>
                 </tr>
@@ -129,7 +139,11 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
     qc.invalidateQueries({ queryKey: keys.store });
     onClose();
   };
-  const save = useMutation({ mutationFn: () => api.saveStaff(s), onSuccess: done });
+  const save = useMutation({
+    // 달 표를 안 고쳤으면 보내지 않는다: 폼을 연 사이 알바생이 낸 달 표를 옛 값으로 덮지 않게
+    mutationFn: () => api.saveStaff(s.monthParts === initial.monthParts ? { ...s, monthParts: undefined } : s),
+    onSuccess: done,
+  });
   const remove = useMutation({ mutationFn: () => api.deleteStaff(s.id), onSuccess: done });
   const retire = useMutation({ mutationFn: () => (initial.retiredAt ? api.restoreStaff(s.id) : api.retireStaff(s.id)), onSuccess: done });
   const resetPin = useMutation({ mutationFn: () => api.resetPin(s.id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.staff }) });
@@ -157,13 +171,19 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
     });
   // 순서는 시작 시각 순
   const ids = parts.map((p) => p.id);
-  const toggle = (d: number, id: string) =>
-    set({ availableParts: s.availableParts.map((row, i) => (i !== d ? row : ids.filter((x) => (x === id ? !row.includes(x) : row.includes(x))))) });
-  const toggleDay = (d: number) => set({ availableParts: s.availableParts.map((row, i) => (i !== d ? row : row.length ? [] : ids)) });
+  // 고치는 표: ''는 기본 표, 'YYYY-MM'은 그 달만의 표. 그 달 표가 없으면 기본 표를 보여 주고, 칸을 바꾸는 순간 그 달 표가 생긴다
+  const [target, setTarget] = useState('');
+  const monthParts = s.monthParts ?? {};
+  const months = [...new Set([...Object.keys(monthParts), ...[0, 1, 2].map((i) => addMonths(`${THIS_MONTH()}-01`, i).slice(0, 7))])].sort();
+  const table = (target && monthParts[target]) || s.availableParts;
+  const setTable = (next: string[][]) => set(target ? { monthParts: { ...monthParts, [target]: next } } : { availableParts: next });
+  const dropMonth = () => set({ monthParts: Object.fromEntries(Object.entries(monthParts).filter(([m]) => m !== target)) });
+  const toggle = (d: number, id: string) => setTable(table.map((row, i) => (i !== d ? row : ids.filter((x) => (x === id ? !row.includes(x) : row.includes(x))))));
+  const toggleDay = (d: number) => setTable(table.map((row, i) => (i !== d ? row : row.length ? [] : ids)));
   // 모든 요일에 켜져 있으면 다 끄고, 아니면 다 켠다
   const togglePart = (id: string) => {
-    const on = !s.availableParts.every((row) => row.includes(id));
-    set({ availableParts: s.availableParts.map((row) => ids.filter((x) => (x === id ? on : row.includes(x)))) });
+    const on = !table.every((row) => row.includes(id));
+    setTable(table.map((row) => ids.filter((x) => (x === id ? on : row.includes(x)))));
   };
 
   return (
@@ -247,6 +267,23 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
           <p className="text-xs text-muted">매장 설정에서 알바생 근무 파트를 먼저 추가하세요.</p>
         ) : (
           <div>
+            <div className="mb-2">
+              <Segmented
+                value={target}
+                onChange={setTarget}
+                options={[{ value: '', label: '기본' }, ...months.map((m) => ({ value: m, label: monthParts[m] ? `${monthName(m)} · 따로` : monthName(m) }))]}
+              />
+            </div>
+            {target && (
+              <p className="mb-2 flex flex-wrap items-center justify-between gap-2 text-micro text-muted">
+                {monthParts[target] ? `${monthName(target)}에는 이 표만 씁니다.` : `${monthName(target)}만의 표가 없어 기본 표를 따릅니다. 칸을 바꾸면 ${monthName(target)}만의 표가 생깁니다.`}
+                {monthParts[target] && (
+                  <Button size="sm" onClick={dropMonth}>
+                    기본으로 되돌리기
+                  </Button>
+                )}
+              </p>
+            )}
             {/* 폼 너비(420px) 안에 7일이 다 보이도록 요일 칸은 남은 너비를 나눠 쓴다 */}
             <div className="grid items-center gap-1" style={{ gridTemplateColumns: 'minmax(72px, max-content) repeat(7, minmax(0, 1fr))' }}>
               <span />
@@ -265,7 +302,7 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
                     </span>
                   </button>
                   {DAY_LABELS.map((d, di) => {
-                    const on = s.availableParts[di]?.includes(p.id);
+                    const on = table[di]?.includes(p.id);
                     return (
                       <button
                         key={d}

@@ -1,6 +1,7 @@
 package com.example.autoschedule.repository;
 
 import com.example.autoschedule.entity.WorkerAvailability;
+import com.example.autoschedule.entity.WorkerMonthAvailability;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -20,4 +21,13 @@ public interface WorkerAvailabilityRepository extends JpaRepository<WorkerAvaila
     @Modifying
     @Query("delete from WorkerAvailability a where a.part.id in :partIds")
     void deleteByPartIdIn(@Param("partIds") Collection<Long> partIds);
+
+    /** 달별 가능 파트 표(worker_month_availability). 기본 표와 늘 같이 읽으므로 이 저장소에 둔다. */
+    @Query("select m from WorkerMonthAvailability m where m.worker.id in :workerIds")
+    List<WorkerMonthAvailability> findMonthRowsByWorkerIdIn(@Param("workerIds") Collection<Long> workerIds);
+
+    /** 파트를 지우기 전에 달별 표에서도 그 파트 칸을 지운다. 표식 행(part 없음)은 남아 그 달 표가 유지된다. */
+    @Modifying
+    @Query("delete from WorkerMonthAvailability m where m.part.id in :partIds")
+    void deleteMonthRowsByPartIdIn(@Param("partIds") Collection<Long> partIds);
 }

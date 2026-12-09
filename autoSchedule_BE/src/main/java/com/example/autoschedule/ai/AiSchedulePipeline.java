@@ -229,7 +229,7 @@ public class AiSchedulePipeline {
                     violations.add(tag + ": 알바생은 유효한 partId로 배치해야 합니다.");
                     continue;
                 }
-                if (!st.partsByDay().getOrDefault(wd, List.of()).contains(part.id())) {
+                if (!st.partsOn(date).contains(part.id())) {
                     violations.add(tag + ": 알바생이 근무할 수 없는 요일/파트입니다. (" + part.name() + ")");
                     continue;
                 }

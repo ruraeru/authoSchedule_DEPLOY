@@ -189,6 +189,7 @@ public class StoreService {
         if (!removed.isEmpty()) {
             shiftRepository.clearPart(removed);
             availabilityRepository.deleteByPartIdIn(removed);
+            availabilityRepository.deleteMonthRowsByPartIdIn(removed);
         }
         store.getParts().removeIf(p -> !keep.contains(p));
     }

@@ -79,27 +79,25 @@ public class AiScheduleService {
         List<Worker> workers = workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId());
         if (workers.isEmpty()) throw ApiException.badRequest("직원·알바생을 먼저 등록하세요");
 
-        Map<Long, List<WorkerAvailability>> availability = availabilityRepository
-                .findByWorkerIdIn(workers.stream().map(Worker::getId).toList()).stream()
+        List<Long> workerIds = workers.stream().map(Worker::getId).toList();
+        List<WorkerAvailability> rows = availabilityRepository.findByWorkerIdIn(workerIds);
+        Map<Long, List<WorkerAvailability>> availability = rows.stream()
                 .collect(Collectors.groupingBy(a -> a.getWorker().getId()));
+        Map<Long, PartTables> tables = PartTables.of(rows, availabilityRepository.findMonthRowsByWorkerIdIn(workerIds));
 
         Map<Long, StaffInfo> staff = new LinkedHashMap<>();
         for (Worker w : workers) {
-            Map<Weekday, List<Long>> partsByDay = new EnumMap<>(Weekday.class);
+            PartTables own = w.isFullTime() ? PartTables.NONE : tables.getOrDefault(w.getId(), PartTables.NONE);
             Map<Weekday, int[]> fixedByDay = new EnumMap<>(Weekday.class);
             for (WorkerAvailability a : availability.getOrDefault(w.getId(), List.of())) {
-                if (w.isFullTime()) {
-                    if (a.getStartTime() != null && a.getEndTime() != null) {
-                        fixedByDay.put(a.getDayOfWeek(), new int[]{Minutes.ofStart(a.getStartTime()),
-                                Minutes.ofEnd(a.getStartTime(), a.getEndTime())});
-                    }
-                } else if (a.getPart() != null) {
-                    partsByDay.computeIfAbsent(a.getDayOfWeek(), k -> new ArrayList<>()).add(a.getPart().getId());
+                if (w.isFullTime() && a.getStartTime() != null && a.getEndTime() != null) {
+                    fixedByDay.put(a.getDayOfWeek(), new int[]{Minutes.ofStart(a.getStartTime()),
+                            Minutes.ofEnd(a.getStartTime(), a.getEndTime())});
                 }
             }
             staff.put(w.getId(), new StaffInfo(w.getId(), w.getName(), w.isFullTime(), w.isMinor(), w.getHourlyWage(),
                     w.getTitle(), w.getContractWeeklyHours(), w.getMinWeeklyHours(), w.getMaxWeeklyHours(),
-                    partsByDay, fixedByDay, Set.copyOf(w.getDaysOff())));
+                    own.base(), fixedByDay, Set.copyOf(w.getDaysOff()), own.monthly()));
         }
 
         Map<Long, PartInfo> parts = new LinkedHashMap<>();

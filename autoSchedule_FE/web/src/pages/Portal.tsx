@@ -7,7 +7,7 @@ import { portal, session, type PortalChange, type PortalCover, type PortalMe, ty
 import Icon from '../components/Icon';
 import { Badge, Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortShifts } from '../lib/rules';
-import { datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, ymd } from '../lib/time';
+import { addMonths, datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 
 type Tab = 'mine' | 'all' | 'avail';
 
@@ -332,13 +332,38 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
   const qc = useQueryClient();
   const today = ymd(new Date());
   const fullTime = me.staff.employmentType === 'FULL_TIME';
-  const [parts, setParts] = useState(() => Array.from({ length: 7 }, (_, d) => me.staff.availableParts[d] ?? []));
+  // 무엇을 고치는가: ''는 기본 표(매달 같게), 'YYYY-MM'은 그 달만의 표
+  const [target, setTarget] = useState('');
+  const months = [0, 1, 2].map((i) => addMonths(monthOf(today), i).slice(0, 7));
+  const monthName = (m: string) => `${Number(m.slice(5))}월`;
+  const own = (m: string) => me.staff.monthParts?.[m];
+  // 그 달 표가 아직 없으면 기본 표에서 시작한다
+  const tableOf = (staff: PortalMe['staff'], m: string) => Array.from({ length: 7 }, (_, d) => ((m && staff.monthParts?.[m]) || staff.availableParts)[d] ?? []);
+  const [parts, setParts] = useState(() => tableOf(me.staff, ''));
   const [daysOff, setDaysOff] = useState(() => (me.staff.daysOff ?? []).filter((d) => d >= today));
   const [newOff, setNewOff] = useState('');
   const submit = useMutation({
-    mutationFn: () => portal.submit(code, { availableParts: parts, daysOff }),
+    mutationFn: () => portal.submit(code, { availableParts: parts, daysOff, ...(target && { month: target }) }),
     onSuccess: (next) => qc.setQueryData(['portal', code, 'me'], next),
   });
+  const revert = useMutation({
+    mutationFn: () => portal.removeMonth(code, target),
+    onSuccess: (next) => {
+      qc.setQueryData(['portal', code, 'me'], next);
+      submit.reset();
+      setParts(tableOf(next.staff, ''));
+    },
+  });
+  const pick = (m: string) => {
+    if (m === target) return;
+    const norm = (t: string[][]) => JSON.stringify(t.map((row) => [...row].sort()));
+    const dirty = norm(parts) !== norm(tableOf(me.staff, target));
+    if (dirty && !window.confirm('제출하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
+    submit.reset();
+    revert.reset();
+    setTarget(m);
+    setParts(tableOf(me.staff, m));
+  };
   const toggle = (d: number, id: string) => {
     submit.reset();
     setParts((rows) => rows.map((row, i) => (i !== d ? row : row.includes(id) ? row.filter((x) => x !== id) : [...row, id])));
@@ -359,8 +384,19 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
         <Card className="p-4 text-sm text-muted">매장에 근무 파트가 아직 없습니다.</Card>
       ) : (
         <section>
-          <h2 className="mb-1 text-sm font-bold">일할 수 있는 요일·파트</h2>
-          <p className="mb-3 text-caption text-muted">가능한 칸을 모두 눌러 주세요. 고른 칸 안에서 필요한 만큼만 배치됩니다.</p>
+          <h2 className="mb-2 text-sm font-bold">일할 수 있는 요일·파트</h2>
+          <Segmented
+            value={target}
+            onChange={pick}
+            options={[{ value: '', label: '기본(매달 같게)' }, ...months.map((m) => ({ value: m, label: own(m) ? `${monthName(m)} · 따로` : monthName(m) }))]}
+          />
+          <p className="mb-3 mt-2 text-caption text-muted">
+            {!target
+              ? '가능한 칸을 모두 눌러 주세요. 고른 칸 안에서 필요한 만큼만 배치됩니다.'
+              : own(target)
+                ? `${monthName(target)}에는 이 표만 씁니다. 다른 달은 기본 표 그대로입니다.`
+                : `${monthName(target)}만의 표가 아직 없어 기본 표를 보여 줍니다. 고쳐서 제출하면 ${monthName(target)}에만 쓰는 표가 생기고, 기본 표는 바뀌지 않습니다.`}
+          </p>
           <div className="grid items-center gap-1" style={{ gridTemplateColumns: 'minmax(64px, max-content) repeat(7, minmax(0, 1fr))' }}>
             <span />
             {DAY_LABELS.map((d) => (
@@ -395,6 +431,11 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
               </div>
             ))}
           </div>
+          {target && own(target) && (
+            <Button type="button" size="sm" className="mt-3" disabled={revert.isPending} onClick={() => revert.mutate()}>
+              기본으로 되돌리기
+            </Button>
+          )}
         </section>
       )}
 
@@ -429,16 +470,24 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
         )}
       </section>
 
-      {submit.error && (
+      {(submit.error ?? revert.error) && (
         <p role="alert" className="text-sm text-danger">
-          {submit.error.message}
+          {(submit.error ?? revert.error)!.message}
         </p>
       )}
-      <Button variant="primary" className="w-full" onClick={() => submit.mutate()} disabled={submit.isPending}>
-        {submit.isPending ? '보내는 중…' : submitted ? '다시 제출' : '제출'}
+      <Button
+        variant="primary"
+        className="w-full"
+        onClick={() => {
+          revert.reset();
+          submit.mutate();
+        }}
+        disabled={submit.isPending}
+      >
+        {submit.isPending ? '보내는 중…' : target && !fullTime ? `${monthName(target)} 표 제출` : submitted ? '다시 제출' : '제출'}
       </Button>
       <p role="status" className="text-center text-caption text-muted">
-        {submit.isSuccess ? '제출했습니다. 사장님 화면에 바로 반영됩니다.' : submitted ? `마지막 제출 ${submitted.slice(0, 16).replace('T', ' ')}` : '아직 제출하지 않았습니다.'}
+        {revert.isSuccess ? `${monthName(target)}은 다시 기본 표를 따릅니다.` : submit.isSuccess ? '제출했습니다. 사장님 화면에 바로 반영됩니다.' : submitted ? `마지막 제출 ${submitted.slice(0, 16).replace('T', ' ')}` : '아직 제출하지 않았습니다.'}
       </p>
     </div>
   );

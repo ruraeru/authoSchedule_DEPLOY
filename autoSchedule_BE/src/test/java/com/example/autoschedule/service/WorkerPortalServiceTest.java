@@ -120,6 +120,36 @@ class WorkerPortalServiceTest {
     }
 
     @Test
+    void monthTableWritesGoOnlyToTheWorkerInTheToken() {
+        StaffService staff = mock(StaffService.class);
+        WorkerPortalService p = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class), changes,
+                mock(CoverRequestService.class), staff, mock(StoreService.class), new BCryptPasswordEncoder(4), jwt,
+                new LoginThrottle());
+        Worker other = new Worker();
+        other.setId(8L);
+        other.setStore(worker.getStore());
+        other.setPinHash(new BCryptPasswordEncoder(4).encode("9999"));
+        when(workers.findByIdAndStoreId(8L, 1L)).thenReturn(Optional.of(other));
+        String token = p.login("code", new WorkerPortalDto.LoginRequest(7L, "1234"), "1.1.1.1").token();
+        List<List<String>> table = List.of(List.of("10"));
+
+        // 요청에는 구성원 id 가 없다: 누구 표인지는 토큰만 정한다
+        p.submit("code", token, new WorkerPortalDto.AvailabilityRequest("2027-01", table, List.of()));
+        p.removeMonth("code", token, "2027-01");
+        verify(staff).submitAvailability(worker, "2027-01", table, List.of());
+        verify(staff).removeMonth(worker, "2027-01");
+
+        // 토큰이 없거나, 사장님 토큰이거나, 남의 PIN 으로 만든 토큰이면 아무것도 쓰지 않는다
+        for (String bad : new String[]{null, "x", jwt.createAccessToken(8L), jwt.createWorkerToken(8L, "wrongpin")}) {
+            assertThat(status(catchThrowable(() -> p.submit("code", bad,
+                    new WorkerPortalDto.AvailabilityRequest("2027-01", table, List.of()))))).isEqualTo(HttpStatus.UNAUTHORIZED);
+            assertThat(status(catchThrowable(() -> p.removeMonth("code", bad, "2027-01")))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        }
+        verify(staff, never()).submitAvailability(eq(other), any(), any(), any());
+        verify(staff, never()).removeMonth(eq(other), any());
+    }
+
+    @Test
     void unknownLinkIsNotFound() {
         assertThat(status(catchThrowable(() -> portal.entry("nope")))).isEqualTo(HttpStatus.NOT_FOUND);
     }

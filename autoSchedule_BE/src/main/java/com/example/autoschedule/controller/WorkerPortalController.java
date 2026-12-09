@@ -46,6 +46,12 @@ public class WorkerPortalController {
         return portal.submit(code, token(auth), request);
     }
 
+    @DeleteMapping("/me/availability/{month}")
+    public WorkerPortalDto.Me removeMonth(@PathVariable String code, @PathVariable String month,
+                                          @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+        return portal.removeMonth(code, token(auth), month);
+    }
+
     @GetMapping("/schedules")
     public WorkerPortalDto.Schedules schedules(@PathVariable String code,
                                                @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
