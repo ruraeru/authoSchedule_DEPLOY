@@ -71,6 +71,14 @@ class CurrentStoreTest {
     }
 
     @Test
+    void findLockedOutsideARequestFailsInsteadOfPickingTheFirstStore() {
+        // 요청 밖(다른 스레드, 스케줄러): 헤더를 읽을 수 없으니 쓰기용 조회는 멈춘다. 읽기용 find 는 예전 그대로다
+        assertThat(catchThrowable(() -> current.findLocked(1L))).isInstanceOf(IllegalStateException.class);
+        verify(stores, never()).findFirstWithLockByUserIdOrderByIdAsc(any());
+        assertThat(current.find(1L)).containsSame(oldest);
+    }
+
+    @Test
     void withoutHeaderANewUserHasNoStoreYet() {
         header(null);
         assertThat(current.find(3L)).isEmpty();

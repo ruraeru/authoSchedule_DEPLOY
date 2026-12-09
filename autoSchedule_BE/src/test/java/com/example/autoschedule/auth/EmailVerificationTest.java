@@ -132,6 +132,29 @@ class EmailVerificationTest {
     }
 
     @Test
+    void aDoubleSubmitOfTheSameTokenIsHarmless() throws Exception {
+        AccountService service = account("smtp.example.test");
+        // 두 요청이 모두 지우기 전의 토큰을 읽었다
+        when(verifyTokens.findByTokenHash(AccountService.hash("raw")))
+                .thenReturn(Optional.of(new EmailVerificationToken(1L, AccountService.hash("raw"), Instant.now().plusSeconds(60))));
+
+        service.verifyEmail("raw");
+        LocalDateTime first = user.getEmailVerifiedAt();
+        service.verifyEmail("raw"); // 늦은 쪽: 오류 없이 끝나고 인증 시각은 그대로다
+        assertThat(user.getEmailVerifiedAt()).isEqualTo(first);
+
+        // 서비스는 토큰 엔티티를 지우지 않고 사용자 id 로 한 번에 지우는 문장만 부른다(0줄이어도 된다)
+        verify(verifyTokens, times(2)).deleteByUserId(1L);
+        verify(verifyTokens, never()).delete(any());
+        verify(verifyTokens, never()).deleteAll(any());
+        var m = EmailVerificationTokenRepository.class.getMethod("deleteByUserId", Long.class);
+        assertThat(m.getAnnotation(org.springframework.data.jpa.repository.Query.class).value())
+                .isEqualTo("delete from EmailVerificationToken t where t.userId = :userId");
+        // 영속성 컨텍스트를 비우면 아직 flush 안 된 인증 시각이 버려진다
+        assertThat(m.getAnnotation(org.springframework.data.jpa.repository.Modifying.class).clearAutomatically()).isFalse();
+    }
+
+    @Test
     void unknownAndExpiredTokensAreRejectedWithTheSameMessage() {
         AccountService service = account("smtp.example.test");
         when(verifyTokens.findByTokenHash(AccountService.hash("old"))).thenReturn(

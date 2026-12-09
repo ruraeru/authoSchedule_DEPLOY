@@ -129,6 +129,31 @@ class AccountServiceTest {
     }
 
     @Test
+    void deletingTheAccountLocksTheUserRowBeforeAnythingElse() {
+        var a = store(7);
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(java.util.List.of(a));
+
+        service.delete(1L, "old-password");
+
+        // 매장 추가·삭제와 같은 순서: 사용자 행 잠금 → 비밀번호 확인 → 매장 → 사용자
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(users, stores);
+        order.verify(users).findWithLockById(1L);
+        order.verify(users).findById(1L);
+        order.verify(stores).findByUserIdOrderByIdAsc(1L);
+        order.verify(stores).delete(a);
+        order.verify(users).delete(user);
+
+        // 비밀번호가 틀려도 잠금이 먼저이고, 아무것도 지우지 않는다
+        org.mockito.Mockito.clearInvocations(users, stores);
+        assertThat(status(catchThrowable(() -> service.delete(1L, "wrong")))).isEqualTo(HttpStatus.BAD_REQUEST);
+        org.mockito.InOrder again = org.mockito.Mockito.inOrder(users);
+        again.verify(users).findWithLockById(1L);
+        again.verify(users).findById(1L);
+        verify(stores, never()).findByUserIdOrderByIdAsc(any());
+        verify(users, never()).delete(any());
+    }
+
+    @Test
     void deletingAStoreRemovesOnlyThatStoreAndKeepsTheAccount() {
         var b = store(8);
         when(stores.findWithLockByIdAndUserId(8L, 1L)).thenReturn(Optional.of(b));

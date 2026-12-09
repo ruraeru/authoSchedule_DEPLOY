@@ -15,7 +15,8 @@ import java.util.Optional;
  * X-Store-Id 헤더가 있으면 그 id 이면서 로그인한 사용자의 매장만 돌려주고, 아니면 404 다(다른 매장으로 넘어가지 않는다:
  * 엉뚱한 매장에 쓰게 된다). 헤더가 없으면 가장 먼저 만든 매장(id 가 가장 작은 것)이다: 매장이 하나인 계정의 예전 동작 그대로다.
  * 헤더는 자격 증명이 아니다. 소유는 언제나 인증된 userId 로 확인한다.
- * 헤더는 요청 스레드에서만 읽힌다. 다른 스레드로 넘기는 작업은 매장 id 를 직접 들고 가야 한다.
+ * 헤더는 요청 스레드에서만 읽힌다. 다른 스레드로 넘기는 작업은 매장 id 를 직접 들고 가야 한다
+ * (쓰기용 findLocked 는 요청 밖에서 부르면 IllegalStateException 이다).
  */
 @Component
 @RequiredArgsConstructor
@@ -39,6 +40,10 @@ public class CurrentStore {
      * 잠금 없는 읽기가 앞서면 REPEATABLE READ 스냅샷이 잠금을 기다리기 전에 정해져 앞 요청의 결과를 못 본다.
      */
     public Optional<Store> findLocked(Long userId) {
+        // 요청 밖(다른 스레드)에서는 헤더를 읽을 수 없다. 조용히 첫 매장에 쓰지 않고 멈춘다
+        if (RequestContextHolder.getRequestAttributes() == null) {
+            throw new IllegalStateException("CurrentStore.findLocked must run on a request thread");
+        }
         Long id = requestedId();
         if (id == null) return storeRepository.findFirstWithLockByUserIdOrderByIdAsc(userId);
         return Optional.of(storeRepository.findWithLockByIdAndUserId(id, userId)

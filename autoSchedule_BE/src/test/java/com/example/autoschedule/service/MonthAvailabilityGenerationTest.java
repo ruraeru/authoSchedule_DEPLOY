@@ -7,6 +7,8 @@ import com.example.autoschedule.ai.AiSchedulePipeline.AcceptedLine;
 import com.example.autoschedule.dto.ScheduleDto;
 import com.example.autoschedule.entity.*;
 import com.example.autoschedule.repository.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -27,6 +29,17 @@ import static org.mockito.Mockito.when;
 
 /** 달별 가능 파트 표: 그 달에는 기본 표 대신 쓰이고, 다른 달은 기본 표, 휴무 요청은 언제나 우선. 2026-11-02 는 월요일. */
 class MonthAvailabilityGenerationTest {
+
+    /** 쓰기용 매장 조회(findLocked)는 요청 안에서만 된다: 헤더 없는 요청을 둔다 */
+    @BeforeEach
+    void request() {
+        CurrentStoreTest.header(null);
+    }
+
+    @AfterEach
+    void clearRequest() {
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
 
     static final YearMonth DEC = YearMonth.of(2026, 12);
 

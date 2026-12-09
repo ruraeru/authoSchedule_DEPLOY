@@ -27,29 +27,29 @@ class AiGenerationLimiterTest {
     void sameStoreTwiceAtOnceIs409AndReleasedAfterwards() {
         AiGenerationLimiter l = new AiGenerationLimiter(2, 20);
         HttpStatus[] inner = new HttpStatus[1];
-        l.run(1L, () -> {
-            inner[0] = statusOf(() -> l.run(1L, () -> "x"));
+        l.run(9L, 1L, () -> {
+            inner[0] = statusOf(() -> l.run(9L, 1L, () -> "x"));
             return "a";
         });
         assertThat(inner[0]).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(l.run(1L, () -> "b")).isEqualTo("b");
+        assertThat(l.run(9L, 1L, () -> "b")).isEqualTo("b");
     }
 
     @Test
     void releasesStoreAndPermitWhenRunThrows() {
         AiGenerationLimiter l = new AiGenerationLimiter(1, 20);
-        assertThatThrownBy(() -> l.run(1L, () -> { throw new IllegalStateException(); }))
+        assertThatThrownBy(() -> l.run(9L, 1L, () -> { throw new IllegalStateException(); }))
                 .isInstanceOf(IllegalStateException.class);
-        assertThat(l.run(1L, () -> "ok")).isEqualTo("ok");
+        assertThat(l.run(9L, 1L, () -> "ok")).isEqualTo("ok");
     }
 
     @Test
     void noFreePermitIs503AndMessageIsKorean() {
         AiGenerationLimiter l = new AiGenerationLimiter(1, 20);
         ApiException[] inner = new ApiException[1];
-        l.run(1L, () -> {
+        l.run(9L, 1L, () -> {
             try {
-                l.run(2L, () -> "x");
+                l.run(9L, 2L, () -> "x");
             } catch (ApiException e) {
                 inner[0] = e;
             }
@@ -57,7 +57,7 @@ class AiGenerationLimiterTest {
         });
         assertThat(inner[0].getStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE);
         assertThat(inner[0].getMessage()).isEqualTo("지금 생성 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
-        assertThat(l.run(2L, () -> "ok")).isEqualTo("ok"); // 거절된 쪽이 매장 표시를 남기지 않는다
+        assertThat(l.run(9L, 2L, () -> "ok")).isEqualTo("ok"); // 거절된 쪽이 매장 표시를 남기지 않는다
     }
 
     static class MutableClock extends Clock {
@@ -68,14 +68,28 @@ class AiGenerationLimiterTest {
     }
 
     @Test
-    void dailyCapPerStoreResetsNextDay() {
+    void dailyCapIsPerOwnerAcrossStoresAndResetsNextDay() {
         MutableClock clock = new MutableClock();
         AiGenerationLimiter l = new AiGenerationLimiter(2, 2, clock);
-        l.run(1L, () -> "1");
-        l.run(1L, () -> "2");
-        assertThat(statusOf(() -> l.run(1L, () -> "3"))).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
-        assertThat(l.run(2L, () -> "other store")).isEqualTo("other store");
+        // 사용자 9 의 매장 1, 2 가 하루 상한 하나를 나눠 쓴다
+        l.run(9L, 1L, () -> "1");
+        l.run(9L, 2L, () -> "2");
+        assertThat(statusOf(() -> l.run(9L, 1L, () -> "3"))).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        assertThat(statusOf(() -> l.run(9L, 3L, () -> "3"))).isEqualTo(HttpStatus.TOO_MANY_REQUESTS);
+        // 다른 사용자는 영향이 없다
+        assertThat(l.run(8L, 4L, () -> "other owner")).isEqualTo("other owner");
         clock.now = clock.now.plusSeconds(86_400);
-        assertThat(l.run(1L, () -> "next day")).isEqualTo("next day");
+        assertThat(l.run(9L, 1L, () -> "next day")).isEqualTo("next day");
+    }
+
+    @Test
+    void twoStoresOfOneOwnerMayGenerateAtOnce() {
+        AiGenerationLimiter l = new AiGenerationLimiter(2, 20);
+        HttpStatus[] inner = new HttpStatus[1];
+        l.run(9L, 1L, () -> {
+            inner[0] = statusOf(() -> l.run(9L, 2L, () -> "x"));
+            return "a";
+        });
+        assertThat(inner[0]).isNull();
     }
 }

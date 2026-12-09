@@ -62,7 +62,7 @@ public class AiScheduleService {
         }
 
         // 읽기 트랜잭션은 끝났고 저장 트랜잭션은 아직 시작 전이라, 오래 걸리는 호출 동안 DB 락을 쥐지 않는다
-        AiSchedulePipeline.Result result = limiter.run(ctx.storeId(), () -> pipeline.run(ctx));
+        AiSchedulePipeline.Result result = limiter.run(userId, ctx.storeId(), () -> pipeline.run(ctx));
         if (result.lines().isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
         }

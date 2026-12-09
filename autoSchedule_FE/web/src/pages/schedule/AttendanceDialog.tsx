@@ -99,7 +99,9 @@ export default function AttendanceDialog({ scheduleId, storeName, onClose }: { s
                   <th className={th}>퇴근</th>
                   <th className={cx(th, 'text-right')}>실근무</th>
                   <th className={th}>상태</th>
-                  <th className={th} />
+                  <th className={th}>
+                    <span className="sr-only">저장·지우기</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
@@ -108,8 +110,16 @@ export default function AttendanceDialog({ scheduleId, storeName, onClose }: { s
                     key={`${r.staffId}|${r.date}|${r.start}|${r.clockIn}|${r.clockOut}`}
                     row={r}
                     busy={busy}
-                    onSave={(clockIn, clockOut) => save.mutate({ staffId: r.staffId, date: r.date, start: r.start, clockIn, clockOut })}
-                    onClear={() => r.id !== null && clear.mutate(r.id)}
+                    // 한쪽을 시작하면 다른 쪽의 예전 오류는 지운다(성공한 뒤에도 남아 보이지 않게)
+                    onSave={(clockIn, clockOut) => {
+                      clear.reset();
+                      save.mutate({ staffId: r.staffId, date: r.date, start: r.start, clockIn, clockOut });
+                    }}
+                    onClear={() => {
+                      if (r.id === null) return;
+                      save.reset();
+                      clear.mutate(r.id);
+                    }}
                   />
                 ))}
               </tbody>
