@@ -240,7 +240,7 @@ public final class RuleScheduleGenerator {
         int[] bestKey = null;
         for (Worker w : workers) {
             if (w.info.fullTime()) continue;
-            if (!w.info.partsByDay().getOrDefault(wd, List.of()).contains(part.id())) continue;
+            if (!w.info.partsOn(date).contains(part.id())) continue;
             if (!w.fits(date, part.startMin(), part.endMin(), net, rules)) continue;
             int shape = w.shape(date, part.startMin(), part.endMin());
             // 순서: 하루 두 번 출근 피하기 > 주휴 선 > (절감이면 시급) > 그날 처음 나오는 사람 > 이번 달 근무가 적은 사람.

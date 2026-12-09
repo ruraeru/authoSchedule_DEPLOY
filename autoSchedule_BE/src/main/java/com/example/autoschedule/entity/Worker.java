@@ -77,6 +77,10 @@ public class Worker {
     @OneToMany(mappedBy = "worker", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<WorkerAvailability> availability = new ArrayList<>();
 
+    /** 달별 가능 파트 표(알바생). 구성원을 지우면 함께 지워진다. */
+    @OneToMany(mappedBy = "worker", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<WorkerMonthAvailability> monthAvailability = new ArrayList<>();
+
     /** 휴무 요청: 이 날짜에는 근무를 배치하지 않는다. */
     @ElementCollection
     @CollectionTable(name = "worker_days_off", joinColumns = @JoinColumn(name = "worker_id"))

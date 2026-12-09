@@ -81,6 +81,8 @@ export default function Generate() {
   if (!staff || !store) return <QueryState queries={[staffQ, storeQ]} />;
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
   const set = (p: Partial<GenerateRequest>) => setReq((r) => ({ ...r, ...p }));
+  // 고른 달만의 가능 시간을 낸 알바생 수. 서버가 그 표로 배치한다
+  const ownTable = staff.filter((s) => s.employmentType === 'PART_TIME' && s.monthParts?.[req.periodStart.slice(0, 7)]).length;
 
   // 규칙 기반 생성은 1초 안에 끝나서 긴 대기 화면은 AI일 때만 띄운다
   if (gen.isPending && gen.variables?.engine === 'AI')
@@ -134,6 +136,11 @@ export default function Generate() {
               <Choice key={m} active={req.periodStart === m} onClick={() => set({ periodStart: m })} title={monthLabel(m)} desc={`${md(m)} – ${md(monthEnd(m))}`} />
             ))}
           </div>
+          {ownTable > 0 && (
+            <p className="mt-2 text-caption text-muted">
+              알바생 {ownTable}명은 {Number(req.periodStart.slice(5, 7))}월만의 가능 시간으로 배치합니다.
+            </p>
+          )}
         </Section>
         <Section title="주휴수당">
           <div className="grid gap-2 sm:grid-cols-2">

@@ -465,17 +465,17 @@ public class ScheduleService {
 
         // 직원: 요일별 고정 출퇴근 시각, 알바생: 요일별 고정 근무 파트 (프론트 fixedShifts 와 같음)
         Map<Long, Map<Weekday, WorkerAvailability>> fixed = new HashMap<>();
-        Map<Long, Map<Weekday, List<Part>>> fixedParts = new HashMap<>();
-        for (WorkerAvailability a : availabilityRepository
-                .findByWorkerIdIn(staff.stream().map(Worker::getId).toList())) {
+        List<Long> staffIds = staff.stream().map(Worker::getId).toList();
+        List<WorkerAvailability> rows = availabilityRepository.findByWorkerIdIn(staffIds);
+        for (WorkerAvailability a : rows) {
             if (a.getWorker().isFullTime() && a.getStartTime() != null && a.getEndTime() != null) {
                 fixed.computeIfAbsent(a.getWorker().getId(), k -> new EnumMap<>(Weekday.class))
                         .put(a.getDayOfWeek(), a);
-            } else if (!a.getWorker().isFullTime() && a.getPart() != null) {
-                fixedParts.computeIfAbsent(a.getWorker().getId(), k -> new EnumMap<>(Weekday.class))
-                        .computeIfAbsent(a.getDayOfWeek(), k -> new ArrayList<>()).add(a.getPart());
             }
         }
+        // 알바생의 파트는 달별 표가 있으면 그 표로 채운다
+        Map<Long, PartTables> tables = PartTables.of(rows, availabilityRepository.findMonthRowsByWorkerIdIn(staffIds));
+        Map<Long, Part> partsById = store.getParts().stream().collect(Collectors.toMap(Part::getId, p -> p));
         Map<Weekday, StoreHours> hours = new EnumMap<>(Weekday.class);
         store.getHours().forEach(h -> hours.put(h.getDayOfWeek(), h));
 
@@ -486,7 +486,9 @@ public class ScheduleService {
             for (Worker w : staff) {
                 if (w.getDaysOff().contains(d)) continue; // 휴무 요청일
                 if (!w.isFullTime()) {
-                    for (Part part : fixedParts.getOrDefault(w.getId(), Map.of()).getOrDefault(wd, List.of())) {
+                    for (Long partId : tables.getOrDefault(w.getId(), PartTables.NONE).on(d)) {
+                        Part part = partsById.get(partId);
+                        if (part == null) continue;
                         ShiftBody body = ShiftBody.builder().staffId(w.getId()).date(d.toString())
                                 .partId(String.valueOf(part.getId())).build();
                         prefill(schedule, accepted, body, w, part);

@@ -86,7 +86,15 @@ public class WorkerPortalService {
     public WorkerPortalDto.Me submit(String code, String token, WorkerPortalDto.AvailabilityRequest request) {
         Worker worker = worker(code, token);
         return new WorkerPortalDto.Me(worker.getStore().getName(),
-                staffService.submitAvailability(worker, request.availableParts(), request.daysOff()),
+                staffService.submitAvailability(worker, request.month(), request.availableParts(), request.daysOff()),
+                storeService.partItems(worker.getStore()));
+    }
+
+    /** 그 달만의 가능 시간을 지우고 기본 표로 되돌린다. */
+    @Transactional
+    public WorkerPortalDto.Me removeMonth(String code, String token, String month) {
+        Worker worker = worker(code, token);
+        return new WorkerPortalDto.Me(worker.getStore().getName(), staffService.removeMonth(worker, month),
                 storeService.partItems(worker.getStore()));
     }
 

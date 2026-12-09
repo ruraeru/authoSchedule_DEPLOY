@@ -11,6 +11,7 @@ import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 프론트(autoSchedule)의 Staff 형태 그대로 주고받는다. 요일 배열은 0=월 ... 6=일.
@@ -34,7 +35,9 @@ public class StaffDto {
             @Size(max = 7) List<@Valid WorkTime> workHours,
             @Size(max = 20) String phone,
             /** 휴무 요청 날짜(YYYY-MM-DD). 없으면 빈 목록 */
-            @Size(max = 366) List<@Size(max = 10) String> daysOff) {}
+            @Size(max = 366) List<@Size(max = 10) String> daysOff,
+            /** 달(YYYY-MM)별 가능 파트 표. 없으면(null) 저장된 달별 표를 그대로 둔다. 보내면 이 목록으로 통째로 바꾼다 */
+            @Size(max = 120) Map<@Size(max = 7) String, @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>>> monthParts) {}
 
     public record Response(
             Long id,
@@ -54,5 +57,7 @@ public class StaffDto {
             /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각(ISO). 미제출이면 null */
             String availabilitySubmittedAt,
             /** 퇴사 처리한 날(YYYY-MM-DD). 재직 중이면 null */
-            String retiredAt) {}
+            String retiredAt,
+            /** 달(YYYY-MM)별 가능 파트 표. 그 달에는 availableParts 대신 이 표를 쓴다. 없으면 빈 객체 */
+            Map<String, List<List<String>>> monthParts) {}
 }

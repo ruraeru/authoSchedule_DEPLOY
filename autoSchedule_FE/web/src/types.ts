@@ -18,6 +18,8 @@ export interface Staff {
   isMinor: boolean;
   /** 알바생만 사용. 요일(0=월)별로 일할 수 있는 파트 id. 자동 생성은 이 안에서 필요한 인원만 배치한다(고른다고 반드시 배치하는 건 아님) */
   availableParts: string[][];
+  /** 알바생만 사용. 달("YYYY-MM")별 가능 파트 표. 그 달에는 availableParts 대신 이 표를 쓴다(`partsOn`). 옛 백엔드에는 없다 */
+  monthParts?: Record<string, string[][]>;
   /** 직원만 사용. 고정 근무 시간(출근–퇴근). 없으면 날마다 자유롭게 정한다 */
   /** 직원 고정 근무. 요일별(0=월) 출퇴근 시각, null이면 쉬는 날. 전체가 null이면 시간 자유 */
   workHours?: (WorkTime | null)[] | null;

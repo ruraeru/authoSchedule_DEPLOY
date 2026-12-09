@@ -68,7 +68,7 @@ public final class AiPromptBuilder {
 
         List<StaffIn> staff = ctx.staff().values().stream().sorted(Comparator.comparingLong(StaffInfo::id)).map(s -> {
             Map<String, List<String>> avail = new LinkedHashMap<>();
-            s.partsByDay().forEach((wd, ids) -> {
+            s.partsIn(ctx.month()).forEach((wd, ids) -> {
                 if (!ids.isEmpty()) avail.put(wd.name(), ids.stream().map(String::valueOf).toList());
             });
             Map<String, List<String>> fixed = new LinkedHashMap<>();
@@ -112,7 +112,7 @@ public final class AiPromptBuilder {
             int[] se = s.fixedByDay().get(d.day());
             return se != null && se[0] < d.endMin() && se[1] > d.startMin();
         }
-        for (Long partId : s.partsByDay().getOrDefault(d.day(), List.of())) {
+        for (Long partId : s.partsIn(ctx.month()).getOrDefault(d.day(), List.of())) {
             PartInfo p = ctx.parts().get(partId);
             if (p != null && p.startMin() < d.endMin() && p.endMin() > d.startMin()) return true;
         }

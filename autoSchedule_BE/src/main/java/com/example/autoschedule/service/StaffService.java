@@ -6,6 +6,7 @@ import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Weekday;
 import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.entity.WorkerAvailability;
+import com.example.autoschedule.entity.WorkerMonthAvailability;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.entity.Schedule;
 import com.example.autoschedule.repository.CoverRequestRepository;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -43,6 +45,7 @@ public class StaffService {
     private static final int MAX_WEEKLY_HOURS_OVER_5 = 52;
     static final int MAX_STAFF = 100;
     private static final int HOURS_PER_WEEK = 24 * 7;
+    static final int MONTHS_AHEAD = 12;
 
     private final StoreRepository storeRepository;
     private final WorkerRepository workerRepository;
@@ -64,10 +67,13 @@ public class StaffService {
         if (workers.isEmpty()) {
             return List.of();
         }
-        Map<Long, List<WorkerAvailability>> rows = availabilityRepository
-                .findByWorkerIdIn(workers.stream().map(Worker::getId).toList()).stream()
+        List<Long> ids = workers.stream().map(Worker::getId).toList();
+        Map<Long, List<WorkerAvailability>> rows = availabilityRepository.findByWorkerIdIn(ids).stream()
                 .collect(Collectors.groupingBy(a -> a.getWorker().getId()));
-        return workers.stream().map(w -> toResponse(w, rows.getOrDefault(w.getId(), List.of()))).toList();
+        Map<Long, List<WorkerMonthAvailability>> monthRows = availabilityRepository.findMonthRowsByWorkerIdIn(ids).stream()
+                .collect(Collectors.groupingBy(a -> a.getWorker().getId()));
+        return workers.stream().map(w -> toResponse(w, rows.getOrDefault(w.getId(), List.of()),
+                monthRows.getOrDefault(w.getId(), List.of()))).toList();
     }
 
     @Transactional
@@ -150,25 +156,44 @@ public class StaffService {
 
     /** 알바생 링크에서 본인 정보를 읽는다. */
     public StaffDto.Response view(Worker worker) {
-        return toResponse(worker, worker.getAvailability());
+        return toResponse(worker, worker.getAvailability(), worker.getMonthAvailability());
     }
 
     /**
      * 알바생이 링크에서 낸 가능 시간. 직원(고정 근무)은 휴무 요청만 받는다.
+     * month(YYYY-MM)가 있으면 그 달 표만 바꾸고 기본 표는 그대로 둔다. 없으면 기본 표를 바꾼다.
      * 지난 휴무 요청은 그대로 두고 오늘부터의 날짜만 낸 값으로 바꾼다.
      */
     @Transactional
-    public StaffDto.Response submitAvailability(Worker worker, List<List<String>> availableParts, List<String> daysOff) {
+    public StaffDto.Response submitAvailability(Worker worker, String month, List<List<String>> availableParts,
+                                                List<String> daysOff) {
+        String target = month == null ? null : inRange(parseMonth(month)).toString();
+        if (target != null && availableParts == null) {
+            throw ApiException.badRequest("그 달에 가능한 파트를 보내 주세요.");
+        }
         if (!worker.isFullTime()) {
-            List<WorkerAvailability> rows = partRows(worker.getStore(), worker, availableParts);
-            worker.getAvailability().clear();
-            worker.getAvailability().addAll(rows);
+            if (target != null) {
+                putMonth(worker.getStore(), worker, target, availableParts);
+            } else {
+                List<WorkerAvailability> rows = partRows(worker.getStore(), worker, availableParts);
+                worker.getAvailability().clear();
+                worker.getAvailability().addAll(rows);
+            }
         }
         LocalDate today = LocalDate.now();
         Set<LocalDate> requested = parseDaysOff(daysOff);
         worker.getDaysOff().removeIf(d -> !d.isBefore(today));
         requested.stream().filter(d -> !d.isBefore(today)).forEach(worker.getDaysOff()::add);
         worker.setAvailabilitySubmittedAt(java.time.LocalDateTime.now());
+        workerRepository.saveAndFlush(worker);
+        return view(worker);
+    }
+
+    /** 알바생이 링크에서 그 달 표를 지운다: 그 달은 다시 기본 표를 따른다. */
+    @Transactional
+    public StaffDto.Response removeMonth(Worker worker, String month) {
+        String target = parseMonth(month).toString();
+        worker.getMonthAvailability().removeIf(r -> r.getTargetMonth().equals(target));
         workerRepository.saveAndFlush(worker);
         return view(worker);
     }
@@ -220,8 +245,62 @@ public class StaffService {
         worker.getDaysOff().addAll(parseDaysOff(r.daysOff()));
         worker.getAvailability().clear();
         worker.getAvailability().addAll(rows);
+        if (!partTime) {
+            worker.getMonthAvailability().clear();
+        } else if (r.monthParts() != null) {
+            replaceMonths(store, worker, r.monthParts());
+        }
         workerRepository.saveAndFlush(worker);
-        return toResponse(worker, rows);
+        return toResponse(worker, rows, worker.getMonthAvailability());
+    }
+
+    /**
+     * 사장님 저장: 보낸 달별 표로 통째로 바꾼다(빠진 달은 지운다). monthParts 가 없는 요청은 건드리지 않는다.
+     * 이미 저장돼 있던 달은 지난 달이어도 그대로 받는다(지난 근무표 검증에 쓰인다). 새로 만드는 달만 범위를 본다.
+     */
+    private void replaceMonths(Store store, Worker worker, Map<String, List<List<String>>> monthParts) {
+        Set<String> stored = worker.getMonthAvailability().stream()
+                .map(WorkerMonthAvailability::getTargetMonth).collect(Collectors.toSet());
+        Map<String, List<List<String>>> tables = new java.util.TreeMap<>();
+        monthParts.forEach((month, table) -> {
+            YearMonth ym = parseMonth(month);
+            if (table == null) {
+                return; // null 은 그 달 표 삭제
+            }
+            tables.put((stored.contains(ym.toString()) ? ym : inRange(ym)).toString(), table);
+        });
+        worker.getMonthAvailability().clear();
+        tables.forEach((month, table) -> putMonth(store, worker, month, table));
+    }
+
+    /** 그 달 표를 바꾼다. 칸이 하나도 없어도 표식 행이 남아 "그 달은 불가"가 된다. */
+    private void putMonth(Store store, Worker worker, String month, List<List<String>> table) {
+        List<WorkerAvailability> cells = partRows(store, worker, table);
+        worker.getMonthAvailability().removeIf(r -> r.getTargetMonth().equals(month));
+        worker.getMonthAvailability().add(new WorkerMonthAvailability(worker, month, null, null));
+        for (WorkerAvailability c : cells) {
+            worker.getMonthAvailability().add(new WorkerMonthAvailability(worker, month, c.getDayOfWeek(), c.getPart()));
+        }
+    }
+
+    static YearMonth parseMonth(String raw) {
+        try {
+            if (raw != null && raw.matches("\\d{4}-\\d{2}")) {
+                return YearMonth.parse(raw);
+            }
+        } catch (DateTimeParseException e) {
+            // 아래에서 같은 메시지로 거절한다
+        }
+        throw ApiException.badRequest("달은 YYYY-MM 형식이어야 합니다: " + raw);
+    }
+
+    /** 달별 표를 새로 만들 수 있는 범위: 지난달부터 12개월 뒤까지 */
+    static YearMonth inRange(YearMonth month) {
+        YearMonth now = YearMonth.now();
+        if (month.isBefore(now.minusMonths(1)) || month.isAfter(now.plusMonths(MONTHS_AHEAD))) {
+            throw ApiException.badRequest("달별 가능 시간은 지난달부터 " + MONTHS_AHEAD + "개월 뒤까지만 정할 수 있습니다.");
+        }
+        return month;
     }
 
     /**
@@ -298,10 +377,23 @@ public class StaffService {
         return rows;
     }
 
-    private StaffDto.Response toResponse(Worker w, List<WorkerAvailability> rows) {
-        List<List<String>> availableParts = new ArrayList<>();
+    /** 요일 7칸짜리 빈 표 */
+    private static List<List<String>> emptyTable() {
+        List<List<String>> table = new ArrayList<>();
         for (int i = 0; i < DAYS; i++) {
-            availableParts.add(new ArrayList<>());
+            table.add(new ArrayList<>());
+        }
+        return table;
+    }
+
+    private StaffDto.Response toResponse(Worker w, List<WorkerAvailability> rows, List<WorkerMonthAvailability> monthRows) {
+        List<List<String>> availableParts = emptyTable();
+        Map<String, List<List<String>>> monthParts = new java.util.TreeMap<>();
+        for (WorkerMonthAvailability row : monthRows) {
+            List<List<String>> table = monthParts.computeIfAbsent(row.getTargetMonth(), k -> emptyTable());
+            if (row.getPart() != null && row.getDayOfWeek() != null) {
+                table.get(row.getDayOfWeek().ordinal()).add(String.valueOf(row.getPart().getId()));
+            }
         }
         List<StaffDto.WorkTime> workHours = null;
         for (WorkerAvailability row : rows) {
@@ -324,7 +416,8 @@ public class StaffService {
                 w.getDaysOff().stream().sorted().map(LocalDate::toString).toList(),
                 w.getPinHash() != null,
                 w.getAvailabilitySubmittedAt() == null ? null : w.getAvailabilitySubmittedAt().toString(),
-                w.getRetiredAt() == null ? null : w.getRetiredAt().toString());
+                w.getRetiredAt() == null ? null : w.getRetiredAt().toString(),
+                monthParts);
     }
 
     /** 휴무 요청 날짜 문자열을 검사해 중복 없이 돌려준다. 없으면 빈 집합. */

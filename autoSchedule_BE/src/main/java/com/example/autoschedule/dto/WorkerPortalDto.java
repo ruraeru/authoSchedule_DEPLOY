@@ -22,7 +22,9 @@ public class WorkerPortalDto {
 
     public record Me(String storeName, StaffDto.Response staff, List<StoreDto.PartItem> parts) {}
 
+    /** month(YYYY-MM)가 있으면 availableParts 는 그 달만의 표다. 없으면 기본 표 */
     public record AvailabilityRequest(
+            @Size(max = 7) String month,
             @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>> availableParts,
             @Size(max = 100) List<@Size(max = 10) String> daysOff) {}
 

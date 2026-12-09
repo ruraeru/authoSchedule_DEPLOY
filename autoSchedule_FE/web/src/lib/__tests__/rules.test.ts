@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_WEEK, seedStaff, seedStore, seedWeek as seedSchedule } from './fixtures';
-import type { Shift } from '../../types';
-import { canWork, fixedShifts, gaps, hoursOn, minBreakFor, partBreakFor, requiredAt, requiredBreak, sizeOf, sortByPart, sortParts, sortShifts, validate, withTimes } from '../rules';
+import type { Shift, Staff } from '../../types';
+import { canWork, fixedShifts, gaps, hoursOn, minBreakFor, partBreakFor, partsOn, partsTable, requiredAt, requiredBreak, sizeOf, sortByPart, sortParts, sortShifts, validate, withTimes } from '../rules';
 import { storeError } from '../../pages/settings/fields';
 import { datesBetween, dayIndex, monthEnd, weekDates, weeksOf } from '../time';
 import { autoFill } from '../autofill';
@@ -183,7 +183,7 @@ describe('파트 정렬', () => {
     const [early, late] = sortParts(seedStore.parts);
     const mk = (id: number, days: Record<number, string>) => ({ ...seedStaff[2], id, availableParts: Array.from({ length: 7 }, (_, i) => (days[i] ? [days[i]] : [])) });
     const staff = [mk(1, {}), mk(2, { 0: late.id }), mk(3, { 2: early.id }), mk(4, { 0: early.id, 1: late.id }), mk(5, { 2: early.id })];
-    expect(sortByPart(staff, [...seedStore.parts].reverse()).map((s) => s.id)).toEqual([4, 3, 5, 2, 1]);
+    expect(sortByPart(staff, [...seedStore.parts].reverse(), SEED_WEEK).map((s) => s.id)).toEqual([4, 3, 5, 2, 1]);
   });
 
   it('고정 근무는 파트 순서와 상관없이 날짜·시작 시각 순으로 나온다', () => {
@@ -223,5 +223,56 @@ describe('휴무 요청', () => {
     expect(r01).toHaveLength(1);
     expect(r01[0].severity).toBe('error');
     expect(r01[0].message).toContain('휴무 요청');
+  });
+});
+
+describe('달별 가능 파트 (이번 달만 다른 가능 시간)', () => {
+  // 기본: 매일 오픈·미들·마감. 2026-11 에는 월요일 마감만. 2026-11-02 는 월요일
+  const nov = Array.from({ length: 7 }, (_, d) => (d === 0 ? ['CLOSE'] : []));
+  const kim = { ...seedStaff[2], monthParts: { '2026-11': nov } };
+  const MON = '2026-11-02';
+  const open = { start: '08:00', end: '12:00', partId: 'OPEN' };
+  const close = { start: '17:00', end: '22:00', partId: 'CLOSE' };
+
+  it('partsOn: 그 달 표가 있으면 기본 표 대신 쓰고, 다른 달과 달 표가 없는 사람은 기본 표', () => {
+    expect(partsOn(kim, MON)).toEqual(['CLOSE']);
+    expect(partsOn(kim, '2026-11-03')).toEqual([]); // 달 표에 없는 요일은 기본 표로 돌아가지 않는다
+    expect(partsOn(kim, '2026-12-07')).toEqual(['OPEN', 'MIDDLE', 'CLOSE']);
+    expect(partsOn(seedStaff[2], MON)).toEqual(['OPEN', 'MIDDLE', 'CLOSE']);
+    expect(partsTable(kim, '2026-11-01')).toBe(nov);
+    expect(partsTable(kim, '2026-12')).toBe(kim.availableParts);
+  });
+
+  it('canWork: 그 달에는 달 표만 본다. 휴무 요청은 달 표보다 우선', () => {
+    expect(canWork(kim, seedStore, { date: MON, ...close })).toBe(true);
+    expect(canWork(kim, seedStore, { date: MON, ...open })).toBe(false);
+    expect(canWork(kim, seedStore, { date: MON, start: '18:00', end: '21:00', partId: null })).toBe(true);
+    expect(canWork(kim, seedStore, { date: '2026-12-07', ...open })).toBe(true);
+    expect(canWork({ ...kim, daysOff: [MON] }, seedStore, { date: MON, ...close })).toBe(false);
+  });
+
+  it('R-01: 달 표 밖의 근무는 오류, 달 표 안의 근무는 통과', () => {
+    const shift = (id: string, p: typeof open): Shift => ({ id, staffId: kim.id, date: MON, breakStart: null, breakMinutes: 0, tentative: false, ...p });
+    const check = (st: Staff, s: Shift) =>
+      validate({ ...seedSchedule, shifts: [s], leaves: [] }, [st], seedStore, dates).issues.filter((i) => i.ruleId === 'R-01');
+    expect(check(kim, shift('a', open)).map((i) => i.message)).toEqual([expect.stringContaining('근무 가능 파트가 아님')]);
+    expect(check(kim, shift('b', close))).toEqual([]);
+    expect(check(seedStaff[2], shift('c', open))).toEqual([]); // 달 표가 없으면 예전과 같다
+  });
+
+  it('fixedShifts·autoFill: 그 달은 달 표대로, 다음 달은 기본 표대로 채운다', () => {
+    let n = 0;
+    const uid = () => `m${++n}`;
+    const week = fixedShifts(seedStore, [kim], weekDates(MON), uid);
+    expect(week.map((s) => [s.date, s.partId])).toEqual([[MON, 'CLOSE']]);
+    expect(fixedShifts(seedStore, [kim], ['2026-12-07'], uid).map((s) => s.partId)).toEqual(['OPEN', 'MIDDLE', 'CLOSE']);
+    expect(autoFill(seedStore, [kim], weekDates(MON), [], [], uid).map((s) => [s.date, s.partId])).toEqual([[MON, 'CLOSE']]);
+  });
+
+  it('sortByPart: 그 달 표의 파트 순서로 나열한다', () => {
+    const a = { ...seedStaff[2], id: 1, availableParts: Array.from({ length: 7 }, () => ['OPEN']), monthParts: { '2026-11': nov } };
+    const b = { ...seedStaff[2], id: 2, availableParts: Array.from({ length: 7 }, () => ['MIDDLE']) };
+    expect(sortByPart([a, b], seedStore.parts, '2026-11-01').map((s) => s.id)).toEqual([2, 1]);
+    expect(sortByPart([a, b], seedStore.parts, '2026-12-01').map((s) => s.id)).toEqual([1, 2]);
   });
 });

@@ -68,12 +68,20 @@ export interface Slot {
 
 /** 시작 시각 순(같으면 끝나는 시각 순) */
 export const sortParts = (parts: Part[]) => [...parts].sort((a, b) => toMin(a.start) - toMin(b.start) || toMin(a.end) - toMin(b.end));
-/** 알바생을 고정 근무 파트 순서(시작 시각 순)로. 가장 이른 파트 → 그 파트를 맡는 첫 요일 → 등록 순. 파트가 없으면 맨 뒤 */
-export function sortByPart(staff: Staff[], parts: Part[]) {
+/**
+ * 그 달(또는 그 날짜가 속한 달)에 적용되는 가능 파트 표. 그 달 표(`monthParts`)가 있으면 기본 표 대신 쓴다.
+ * `availableParts`를 직접 읽지 말고 이것과 `partsOn`을 쓴다.
+ */
+export const partsTable = (st: Staff, dateOrMonth: string) => st.monthParts?.[dateOrMonth.slice(0, 7)] ?? st.availableParts;
+/** 그 날짜에 일할 수 있는 파트 id. 휴무 요청은 따로 본다(`isDayOff`) */
+export const partsOn = (st: Staff, date: string) => partsTable(st, date)[dayIndex(date)] ?? [];
+
+/** 알바생을 그 달의 고정 근무 파트 순서(시작 시각 순)로. 가장 이른 파트 → 그 파트를 맡는 첫 요일 → 등록 순. 파트가 없으면 맨 뒤 */
+export function sortByPart(staff: Staff[], parts: Part[], month: string) {
   const order = sortParts(parts).map((p) => p.id);
   const key = (st: Staff) => {
     let best = [order.length, 7];
-    st.availableParts.forEach((ids, day) =>
+    partsTable(st, month).forEach((ids, day) =>
       ids.forEach((id) => {
         const i = order.indexOf(id);
         if (i >= 0 && (i < best[0] || (i === best[0] && day < best[1]))) best = [i, day];
@@ -104,13 +112,13 @@ export const staffFor = (all: Staff[], schedule?: Pick<Schedule, 'shifts' | 'lea
 export const isDayOff = (st: Staff, date: string) => !!st.daysOff?.includes(date);
 
 /**
- * 알바생은 그 요일에 고른 파트만 근무 가능. 파트 없이 직접 입력한 근무는 고른 파트들 시간 안이면 된다.
+ * 알바생은 그 날짜에 적용되는 표(달별 표가 있으면 그 표)에서 고른 파트만 근무 가능. 파트 없이 직접 입력한 근무는 고른 파트들 시간 안이면 된다.
  * 직원은 언제나 가능.
  */
 export function canWork(st: Staff, store: Store, s: Pick<Shift, 'date' | 'start' | 'end' | 'partId'>) {
   if (isDayOff(st, s.date)) return false;
   if (st.employmentType === 'FULL_TIME') return true;
-  const ids = st.availableParts[dayIndex(s.date)] ?? [];
+  const ids = partsOn(st, s.date);
   const parts = store.parts.filter((p) => ids.includes(p.id));
   if (s.partId) return parts.some((p) => p.id === s.partId);
   for (let t = toMin(s.start); t < toMin(s.end); t += 15)
@@ -125,7 +133,7 @@ export function fixedShifts(store: Store, staff: Staff[], dates: string[], uid: 
       if (isDayOff(st, date)) return [];
       const base = { staffId: st.id, date, start: '', end: '', partId: null, breakStart: null, breakMinutes: 0, tentative: false };
       if (st.employmentType === 'PART_TIME') {
-        const ids = st.availableParts[dayIndex(date)] ?? [];
+        const ids = partsOn(st, date);
         return store.parts.filter((p) => ids.includes(p.id)).map((p) => withTimes({ ...base, id: uid(), partId: p.id }, p.start, p.end, p.breakMinutes));
       }
       const w = st.workHours?.[dayIndex(date)];
