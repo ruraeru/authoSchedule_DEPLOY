@@ -33,6 +33,16 @@ export default function Landing() {
         </div>
         <p className="mt-3 text-caption text-muted">지금은 모든 기능이 무료입니다. 앱 설치가 필요 없습니다.</p>
       </section>
+      {/* 좁은 화면에서는 글자가 읽히는 크기로 두고 옆으로 민다 */}
+      <div className="mb-8 overflow-x-auto rounded-card border border-line">
+      <img
+        src="/preview.jpg"
+        alt="한 주 근무표 화면. 알바생마다 요일별 오픈·미들·마감 근무가 색으로 채워져 있고, 인원이 모자란 날은 '부족'으로 표시된다."
+        width={1689}
+        height={884}
+        className="h-96 w-auto max-w-none sm:h-auto sm:w-full"
+      />
+      </div>
       <section className="grid gap-4 sm:grid-cols-2">
         {POINTS.map(([title, body]) => (
           <Card key={title} className="p-6">

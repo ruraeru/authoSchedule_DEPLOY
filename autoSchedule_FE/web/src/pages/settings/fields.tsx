@@ -17,7 +17,7 @@ const toneBar: Record<string, string> = {
 const TIMES = Array.from({ length: 24 * 4 + 1 }, (_, i) => fromMin(i * 15));
 
 function TimeRange({ label, start, end, onChange }: { label: string; start: string; end: string; onChange: (start: string, end: string) => void }) {
-  const sel = 'cursor-pointer appearance-none rounded-md bg-transparent px-1.5 py-1 outline-none hover:bg-bg focus-visible:bg-brand-subtle';
+  const sel = 'cursor-pointer appearance-none h-full rounded-md bg-transparent px-1.5 outline-none hover:bg-bg focus-visible:bg-brand-subtle';
   return (
     <span className="inline-flex h-9 shrink-0 items-center rounded-control border border-line-strong bg-surface px-1 text-caption tabular-nums">
       <select aria-label={`${label} 시작`} className={sel} value={start} onChange={(e) => onChange(e.target.value, end)}>
@@ -36,9 +36,9 @@ function TimeRange({ label, start, end, onChange }: { label: string; start: stri
 }
 type SizeMode = Store['sizeMode'];
 const SIZE_MODES: { value: SizeMode; label: string }[] = [
-  { value: 'AUTO', label: '자동 판정 (권장)' },
-  { value: 'OVER_5', label: '5인 이상 강제 적용' },
-  { value: 'UNDER_5', label: '5인 미만 강제 적용' },
+  { value: 'AUTO', label: '자동 (권장)' },
+  { value: 'OVER_5', label: '5인 이상' },
+  { value: 'UNDER_5', label: '5인 미만' },
 ];
 const sizeLabel = (size: Store['size']) => (size === 'OVER_5' ? '5인 이상' : '5인 미만');
 
@@ -222,23 +222,27 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
           </Button>
         </div>
         {form.parts.length > 0 && (
-          // 파트 한 줄: 색 · 이름 · 근무 시간 · 휴게 · 필요 인원 · 삭제 를 같은 열에 맞춰 가로로
-          <div className="grid grid-cols-[minmax(0,14rem)_auto_auto_auto_auto] gap-x-4 overflow-x-auto px-6 pt-3 pb-2 text-sm sm:grid-cols-[minmax(0,17.5rem)_auto_6rem_5rem_1fr]">
-            <span className="pb-1.5 pl-5 text-xs text-muted">파트 이름</span>
-            <span className="pb-1.5 pl-1 text-xs text-muted">근무 시간</span>
-            <span className="pb-1.5 text-xs text-muted">휴게</span>
-            <span className="pb-1.5 text-xs text-muted">필요 인원</span>
-            <span />
+          // 파트 한 줄: 색 · 이름 · 근무 시간 · 휴게 · 필요 인원 · 삭제 를 같은 열에 맞춰 가로로.
+          // 좁은 화면에서는 이름·삭제가 첫 줄, 나머지가 둘째 줄이다(머리글은 숨기고 aria-label로 읽힌다)
+          <div className="grid grid-cols-[auto_auto_1fr] gap-x-2 overflow-x-auto px-4 pt-1 pb-2 text-sm sm:grid-cols-[minmax(0,17.5rem)_auto_6rem_5rem_1fr] sm:gap-x-4 sm:px-6 sm:pt-3">
+            <span className="hidden pb-1.5 pl-5 text-xs text-muted sm:block">파트 이름</span>
+            <span className="hidden pb-1.5 pl-1 text-xs text-muted sm:block">근무 시간</span>
+            <span className="hidden pb-1.5 text-xs text-muted sm:block">휴게</span>
+            <span className="hidden pb-1.5 text-xs text-muted sm:block">필요 인원</span>
+            <span className="hidden sm:block" />
             {sortParts(form.parts).map((p) => (
               <div key={p.id} className="contents">
-                <span className="flex min-w-0 items-center gap-2 border-t border-line py-2">
+                <span className="col-span-full flex min-w-0 items-center gap-2 border-t border-line pt-3 sm:col-span-1 sm:py-2">
                   <span className={cx('h-7 w-3 shrink-0 rounded-md border', toneBar[p.tone])} />
                   <input aria-label="파트 이름" className={cx(inputBase, 'h-9 w-full min-w-0 px-2.5 text-caption')} value={p.name} onChange={(e) => setPart(p.id, { name: e.target.value })} />
+                  <Button size="sm" variant="ghost" className="shrink-0 sm:hidden" onClick={() => removePart(p)} aria-label={`${p.name} 삭제`}>
+                    삭제
+                  </Button>
                 </span>
-                <span className="flex items-center border-t border-line py-2">
+                <span className="flex items-center py-2 sm:border-t sm:border-line">
                   <TimeRange label={p.name} start={p.start} end={p.end} onChange={(start, end) => setPart(p.id, { start, end })} />
                 </span>
-                <span className="flex items-center border-t border-line py-2">
+                <span className="flex items-center py-2 sm:border-t sm:border-line">
                   <select
                     aria-label={`${p.name} 휴게`}
                     className={cx(inputBase, 'h-9 cursor-pointer px-2 text-caption')}
@@ -256,7 +260,7 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
                     ))}
                   </select>
                 </span>
-                <span className="flex items-center gap-1 border-t border-line py-2 text-muted">
+                <span className="flex items-center gap-1 py-2 text-muted sm:border-t sm:border-line">
                   <input
                     type="number"
                     min={0}
@@ -271,7 +275,7 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
                   />
                   명
                 </span>
-                <span className="flex items-center justify-end border-t border-line py-2">
+                <span className="hidden items-center justify-end border-t border-line py-2 sm:flex">
                   <Button size="sm" variant="ghost" onClick={() => removePart(p)} aria-label={`${p.name} 삭제`}>
                     삭제
                   </Button>

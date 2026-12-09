@@ -1,5 +1,6 @@
 // 한 달 한눈에: 날짜 칸마다 파트별 근무자 이름만. 칸을 누르면 그 날 일간 화면으로
 import { cx } from '../../components/ui';
+import { ShortMark } from './WeekGrid';
 import { DAY_LABELS, isWeekendOrHoliday, weeksOf, datesBetween } from '../../lib/time';
 import type { Schedule, Staff, Store } from '../../types';
 
@@ -10,7 +11,7 @@ const TONE: Record<string, string> = {
   staff: 'bg-staff-bg text-staff',
 };
 
-export default function MonthView({ schedule, staff, store, onDate }: { schedule: Schedule; staff: Staff[]; store: Store; onDate: (date: string) => void }) {
+export default function MonthView({ schedule, staff, store, short, onDate }: { schedule: Schedule; staff: Staff[]; store: Store; short?: Set<string | undefined>; onDate: (date: string) => void }) {
   const weeks = weeksOf(datesBetween(schedule.periodStart, schedule.periodEnd));
   const name = (id: number) => staff.find((s) => s.id === id)?.name ?? '?';
   // 행: 파트 순서대로, 마지막에 직원(파트 없는 근무)
@@ -37,7 +38,9 @@ export default function MonthView({ schedule, staff, store, onDate }: { schedule
                 onClick={() => onDate(date)}
                 className="flex min-h-28 flex-col gap-1 border-r border-line p-1.5 text-left align-top last:border-r-0 hover:bg-bg/60"
               >
-                <span className={cx('text-xs font-bold', isWeekendOrHoliday(date) && 'text-danger')}>{Number(date.slice(8))}</span>
+                <span className={cx('text-xs font-bold', isWeekendOrHoliday(date) && 'text-danger')}>{Number(date.slice(8))}
+                  {short?.has(date) && <ShortMark />}
+                </span>
                 {rows.map((r) => {
                   const here = shifts.filter((s) => s.partId === r.id);
                   if (!here.length) return null;

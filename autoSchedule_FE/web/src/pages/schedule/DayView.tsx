@@ -1,4 +1,5 @@
 // 일간 타임라인: 출퇴근·휴게를 15분 단위로 드래그
+import { ShortMark } from './WeekGrid';
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { blockKind } from '../../components/shiftDisplay';
 import { Avatar, Button, Card, cx } from '../../components/ui';
@@ -15,6 +16,7 @@ interface Props {
   problems: Map<string, string[]>;
   dates: string[];
   date: string;
+  short?: Set<string | undefined>;
   onDate: (d: string) => void;
   onOpen: (t: DialogTarget) => void;
 }
@@ -38,7 +40,7 @@ const barClass: Record<string, string> = {
   leave: 'bg-bg border-line text-muted',
 };
 
-export default function DayView({ schedule, staff, store, problems, dates, date, onDate, onOpen }: Props) {
+export default function DayView({ schedule, staff, store, problems, dates, date, short, onDate, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [preview, setPreview] = useState<Shift | null>(null);
@@ -112,6 +114,7 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
             )}
           >
             {DAY_LABELS[dayIndex(d)]} {md(d)}
+            {short?.has(d) && <ShortMark />}
           </button>
         ))}
       </div>

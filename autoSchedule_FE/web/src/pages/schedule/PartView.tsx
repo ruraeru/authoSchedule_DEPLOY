@@ -13,12 +13,13 @@ interface Props {
   store: Store;
   problems: Map<string, string[]>;
   dates: (string | null)[];
+  short?: Set<string | undefined>;
   onOpen: (t: DialogTarget) => void;
 }
 
 const FREE = 'FREE';
 
-export default function PartView({ schedule, staff, store, problems, dates, onOpen }: Props) {
+export default function PartView({ schedule, staff, store, problems, dates, short, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const nameOf = (id: number) => staff.find((s) => s.id === id)?.name ?? '';
@@ -47,7 +48,7 @@ export default function PartView({ schedule, staff, store, problems, dates, onOp
   return (
     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
       <div className="min-w-[980px]">
-        <DayHeader dates={dates} first="파트" />
+        <DayHeader dates={dates} first="파트" short={short} />
         {rows.map((r) => (
           <div key={r.id} className={cx('grid border-b border-line', GRID_COLS)}>
             <div className="flex items-center gap-2.5 px-4 py-3">

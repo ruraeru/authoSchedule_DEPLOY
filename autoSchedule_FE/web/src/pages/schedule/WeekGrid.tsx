@@ -11,13 +11,17 @@ export const GRID_COLS = 'grid-cols-[192px_repeat(7,minmax(112px,1fr))]';
 /** 달 경계 밖 요일 칸 */
 export const OutCell = () => <div className="border-l border-line bg-bg/60" />;
 
-export function DayHeader({ dates, first }: { dates: (string | null)[]; first: string }) {
+/** 필요 인원에 못 미치는 날 표시 */
+export const ShortMark = () => <span className="ml-1 rounded bg-danger-subtle px-1 py-0.5 text-micro font-medium text-danger">부족</span>;
+
+export function DayHeader({ dates, first, short }: { dates: (string | null)[]; first: string; short?: Set<string | undefined> }) {
   return (
     <div className={cx('grid border-b border-line text-sm', GRID_COLS)}>
       <div className="px-4 py-3 text-xs text-muted">{first}</div>
       {dates.map((d, i) => (
         <div key={i} className={cx('py-3 text-center font-bold', i >= 5 && 'text-muted', !d && 'text-muted/50')}>
           {DAY_LABELS[i]} {d && md(d)}
+          {d && short?.has(d) && <ShortMark />}
         </div>
       ))}
     </div>

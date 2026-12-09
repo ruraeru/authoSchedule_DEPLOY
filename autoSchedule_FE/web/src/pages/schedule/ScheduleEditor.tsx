@@ -156,6 +156,8 @@ export default function ScheduleEditor() {
     navigate(`/schedules/${to.id}?view=${view}`);
   };
   const problems = errorsByShift(v.issues);
+  // 필요 인원에 못 미치는 날: 표 머리와 날짜 버튼에 표시한다
+  const shortDates = new Set(v.issues.filter((i) => i.ruleId === 'S-01').map((i) => i.date));
   const fullCount = staff.filter((s) => s.employmentType === 'FULL_TIME').length;
 
   const exportPng = async () => {
@@ -230,7 +232,7 @@ export default function ScheduleEditor() {
               disabled={draft.status === 'CONFIRMED'}
               title="이미 넣은 근무는 두고, 직원 고정 근무와 알바생이 가능한 파트로 고른 칸을 전부 채웁니다. 필요 인원은 따지지 않습니다 (실행 취소 가능)"
             >
-              고정 근무 채우기
+              <span className="max-sm:hidden">고정 근무&nbsp;</span>채우기
             </Button>
             <Button variant="ghost" size="sm" onClick={undo} disabled={!past.length} title="실행 취소 (⌘Z)" aria-label="실행 취소" className="w-8 px-0">
               <Icon name="undo" />
@@ -277,18 +279,18 @@ export default function ScheduleEditor() {
       <div className="grid gap-4 min-[1760px]:grid-cols-[1fr_320px]">
         {view === 'day' ? (
           <div className="min-w-0">
-          <DayView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} date={date} onDate={(d) => setView('day', d)} onOpen={setDialog} />
+          <DayView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} date={date} short={shortDates} onDate={(d) => setView('day', d)} onOpen={setDialog} />
           </div>
         ) : (
           <div className="min-w-0">
             <Card className="overflow-x-auto">
               <div ref={gridRef} className="bg-surface">
                 {view === 'month' ? (
-                  <MonthView schedule={draft} staff={staff} store={store} onDate={(d) => setView('day', d)} />
+                  <MonthView schedule={draft} staff={staff} store={store} short={shortDates} onDate={(d) => setView('day', d)} />
                 ) : view === 'person' ? (
-                  <PersonView schedule={draft} staff={staff} store={store} v={v} problems={problems} dates={week} onOpen={setDialog} />
+                  <PersonView schedule={draft} staff={staff} store={store} v={v} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
                 ) : (
-                  <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} onOpen={setDialog} />
+                  <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
                 )}
               </div>
             </Card>
@@ -377,7 +379,7 @@ export default function ScheduleEditor() {
           <p className="text-sm text-muted">
             확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
           </p>
-          <ShareLink code={store.shareCode} title="알바생에게 공유" />
+          <ShareLink code={store.shareCode} storeName={store.name} title="알바생에게 공유" />
         </div>
       )}
     </div>

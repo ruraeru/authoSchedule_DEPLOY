@@ -15,10 +15,11 @@ interface Props {
   v: Validation;
   problems: Map<string, string[]>;
   dates: (string | null)[];
+  short?: Set<string | undefined>;
   onOpen: (t: DialogTarget) => void;
 }
 
-export default function PersonView({ schedule, staff, store, v, problems, dates, onOpen }: Props) {
+export default function PersonView({ schedule, staff, store, v, problems, dates, short, onOpen }: Props) {
   const edit = useEditor((s) => s.edit);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
@@ -77,7 +78,7 @@ export default function PersonView({ schedule, staff, store, v, problems, dates,
   return (
     <DndContext sensors={sensors} onDragEnd={onDragEnd}>
       <div className="min-w-[980px]">
-        <DayHeader dates={dates} first="구성원 · 주간 합계" />
+        <DayHeader dates={dates} first="구성원 · 주간 합계" short={short} />
         <GroupHeader title="직원 · 유동 근무" sub="출근 시간이 날마다 달라요 · 15분 단위로 시작/종료 조정 · 주 40시간 기준" />
         {fullTime.map(row)}
         <GroupHeader title="알바생 · 파트 근무" sub={partSummary} />

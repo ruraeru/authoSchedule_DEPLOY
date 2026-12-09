@@ -8,6 +8,8 @@ import { Avatar, Badge, Button, Card, cx, QueryState, StatStrip } from '../compo
 import { DAY_LABELS, datesBetween, dayLabel, hours, md, monthLabel, shortRange, toMin, weeksOf, won, ymd } from '../lib/time';
 import { useValidation } from '../lib/useValidation';
 
+const PART_TONE: Record<string, string> = { open: 'bg-open-bg text-open', middle: 'bg-middle-bg text-middle', close: 'bg-close-bg text-close' };
+
 export default function Dashboard() {
   const storeQ = useStore();
   const staffQ = useAllStaff();
@@ -106,16 +108,17 @@ export default function Dashboard() {
         ]}
       />
 
-      {fullTime.length > 0 && (
+      {staff.length > 0 && (
         <Card>
           <div className="flex items-center justify-between border-b border-line px-6 py-4">
-            <h2 className="font-bold">직원 근무 현황</h2>
+            <h2 className="font-bold">주간 근무 현황</h2>
             <span className="text-xs text-muted">
-              {md(days[0])}–{md(days[days.length - 1])} · 출근 시간이 날마다 달라요
+              {md(days[0])}–{md(days[days.length - 1])}
             </span>
           </div>
           <div className="divide-y divide-line">
-            {fullTime.map((p) => {
+            {[...fullTime, ...staff.filter((s) => s.employmentType !== 'FULL_TIME')].map((p) => {
+              const full = p.employmentType === 'FULL_TIME';
               const w = v.weeks.get(days[0])!.get(p.id)!;
               // 게이지 기준: 법정 주 40시간
               const contract = 40 * 60;
@@ -127,7 +130,7 @@ export default function Dashboard() {
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-sm font-medium">{p.name}</span>
-                        <Badge tone="staff">{p.title}</Badge>
+                        {full && <Badge tone="staff">{p.title}</Badge>}
                       </div>
                       <div className="text-xs text-muted">
                         {w.tentativeMin || w.leaveMin
@@ -138,18 +141,21 @@ export default function Dashboard() {
                   </div>
                   <div className="grid grid-cols-7 gap-1.5 text-center text-xs">
                     {DAY_LABELS.map((d, i) => {
-                      const s = current.shifts.find((x) => x.staffId === p.id && x.date === week[i]);
+                      const here = current.shifts.filter((x) => x.staffId === p.id && x.date === week[i]);
+                      const s = here[0];
+                      // 알바생 칸은 파트 색(하루에 파트가 둘이면 첫 파트 색)
+                      const tone = PART_TONE[store.parts.find((x) => x.id === s?.partId)?.tone ?? ''] ?? 'bg-staff-bg text-staff';
                       const leave = current.leaves.some((l) => l.staffId === p.id && l.date === week[i]);
                       return (
                         <div
                           key={d}
                           className={cx(
                             'rounded-md px-1 py-2',
-                            !week[i] ? 'text-muted' : s?.tentative ? 'border-[1.5px] border-dashed border-staff text-staff' : s ? 'bg-staff-bg text-staff' : leave ? 'bg-brand-subtle text-muted' : 'border border-line text-muted',
+                            !week[i] ? 'text-muted' : s?.tentative ? 'border-[1.5px] border-dashed border-staff text-staff' : s ? tone : leave ? 'bg-brand-subtle text-muted' : 'border border-line text-muted',
                           )}
                         >
                           <div>{d}</div>
-                          <div className="font-medium tabular-nums">{!week[i] ? '–' : s ? (s.tentative ? '미정' : shortRange(s.start, s.end)) : leave ? '연차' : '휴무'}</div>
+                          <div className="font-medium tabular-nums">{!week[i] ? '–' : s ? (s.tentative ? '미정' : here.map((x) => <div key={x.id}>{shortRange(x.start, x.end).replace(/시$/, '')}</div>)) : leave ? '연차' : '휴무'}</div>
                         </div>
                       );
                     })}
@@ -157,9 +163,10 @@ export default function Dashboard() {
                   <div className="lg:text-right">
                     <div className="tabular-nums">
                       <span className="text-xl font-medium">{hours(w.workMin + w.tentativeMin + w.leaveMin)}</span>
-                      <span className="text-xs text-muted"> / 40h</span>
+                      {full && <span className="text-xs text-muted"> / 40h</span>}
                     </div>
-                    <div className="mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-brand-subtle">
+                    {!full && w.workMin >= 15 * 60 && <div className="text-xs text-muted">주 15시간 이상</div>}
+                    <div className={cx('mt-1.5 flex h-1.5 overflow-hidden rounded-full bg-brand-subtle', !full && 'hidden')}>
                       <span className="bg-staff" style={{ width: seg(w.workMin) }} />
                       <span className="bg-staff-bg" style={{ width: seg(w.tentativeMin) }} />
                       <span className="bg-line-strong" style={{ width: seg(w.leaveMin) }} />
