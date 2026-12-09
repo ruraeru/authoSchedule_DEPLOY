@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAllStaff, useSchedules, useStore } from '../api/queries';
+import { useAllStaff, useCoverRequests, useSchedules, useStore } from '../api/queries';
 import { staffFor } from '../lib/rules';
+import CoverRequests from '../components/CoverRequests';
 import PageHeader from '../components/PageHeader';
 import StartGuide from '../components/StartGuide';
 import TodayStrip from '../components/TodayStrip';
@@ -15,6 +16,8 @@ export default function Dashboard() {
   const storeQ = useStore();
   const staffQ = useAllStaff();
   const schedulesQ = useSchedules();
+  // 대타 요청은 못 불러와도 대시보드는 그린다
+  const covers = useCoverRequests().data ?? [];
   const [store, schedules] = [storeQ.data, schedulesQ.data];
   const current = schedules?.[0];
   const staff = useMemo(() => staffQ.data && staffFor(staffQ.data, current), [staffQ.data, current]);
@@ -65,6 +68,7 @@ export default function Dashboard() {
         sub={`${monthLabel(current.periodStart)} 근무표 · ${current.status === 'CONFIRMED' ? '확정됨' : '작성 중'}${v.tentativeCount ? ` · 미정 ${v.tentativeCount}건` : ''}`}
         badges={
           <>
+            {covers.length > 0 && <Badge tone="warning">대타 요청 {covers.length}건</Badge>}
             {violations > 0 && <Badge tone="danger">규칙 위반 {violations}건</Badge>}
             {shortDays > 0 && <Badge tone="warning">인원 부족 {shortDays}일</Badge>}
             {notSubmitted > 0 && (
@@ -83,6 +87,8 @@ export default function Dashboard() {
           </>
         }
       />
+
+      <CoverRequests requests={covers} />
 
       {guide}
 

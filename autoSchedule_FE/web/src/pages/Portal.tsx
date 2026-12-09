@@ -3,9 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError } from '../api/errors';
-import { portal, session, type PortalChange, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
+import { portal, session, type PortalChange, type PortalCover, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
 import Icon from '../components/Icon';
-import { Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
+import { Badge, Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortShifts } from '../lib/rules';
 import { datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, ymd } from '../lib/time';
 
@@ -138,7 +138,7 @@ function Home({ code, sess, onExpired }: { code: string; sess: PortalSession; on
       ) : !schedules.data.months.length ? (
         <Card className="p-6 text-sm text-muted">확정된 근무표가 아직 없습니다. 사장님이 확정하면 여기에 나옵니다.</Card>
       ) : tab === 'mine' ? (
-        <Mine data={schedules.data} staffId={sess.staffId} />
+        <Mine code={code} data={schedules.data} staffId={sess.staffId} />
       ) : (
         <All data={schedules.data} staffId={sess.staffId} />
       )}
@@ -179,18 +179,115 @@ function Changes({ changes }: { changes: PortalChange[] }) {
   );
 }
 
-function Mine({ data, staffId }: { data: PortalSchedules; staffId: number }) {
+const COVER_DONE: Record<string, { label: string; tone: 'success' | 'danger' | 'neutral' }> = {
+  APPROVED: { label: '승인됨', tone: 'success' },
+  DECLINED: { label: '거절됨', tone: 'danger' },
+  CLOSED: { label: '근무 변경됨', tone: 'neutral' },
+};
+const linkButton = 'py-2.5 text-caption text-muted underline underline-offset-2 disabled:opacity-40';
+
+function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; staffId: number }) {
+  const qc = useQueryClient();
   const today = ymd(new Date());
   const mine = sortShifts(data.months.flatMap((m) => m.shifts).filter((s) => s.staffId === staffId && s.date >= today));
-  if (!mine.length) return <Card className="p-6 text-sm text-muted">오늘 이후로 잡힌 근무가 없습니다.</Card>;
+  const covers = data.coverRequests ?? [];
+  const done = covers.filter((c) => c.status !== 'OPEN');
+  // 사유를 적고 있는 근무
+  const [asking, setAsking] = useState<string | null>(null);
+  const [reason, setReason] = useState('');
+  // 성공하든 실패하든 다시 불러온다(그 사이 사장님이 근무를 바꿨을 수 있다)
+  const reload = () => qc.invalidateQueries({ queryKey: ['portal', code, 'schedules'] });
+  const request = useMutation({ mutationFn: (shiftId: string) => portal.requestCover(code, shiftId, reason.trim()), onSuccess: () => setAsking(null), onSettled: reload });
+  const cancel = useMutation({ mutationFn: (c: PortalCover) => portal.cancelCover(code, c.id), onSettled: reload });
+  const error = request.error ?? cancel.error;
+  const ask = (shiftId: string | null) => {
+    request.reset();
+    cancel.reset();
+    setReason('');
+    setAsking(shiftId);
+  };
+
   return (
-    <Card>
-      <ul className="divide-y divide-line">
-        {mine.map((s) => (
-          <Row key={s.id} strong left={`${dayLabel(s.date)}${s.date === today ? ' (오늘)' : ''}`} right={`${partName(data, s.partId)} ${s.start}–${s.end}`} />
-        ))}
-      </ul>
-    </Card>
+    <>
+      {done.length > 0 && (
+        <Card className="px-4 py-3">
+          <h2 className="text-sm font-bold">대타 요청 결과</h2>
+          <ul className="pt-1 text-sm">
+            {done.map((c) => (
+              <li key={c.id} className="flex items-center justify-between gap-2 py-1">
+                <span className="tabular-nums">{c.summary}</span>
+                <Badge tone={COVER_DONE[c.status]?.tone}>{COVER_DONE[c.status]?.label ?? c.status}</Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error.message}
+        </p>
+      )}
+      {!mine.length ? (
+        <Card className="p-6 text-sm text-muted">오늘 이후로 잡힌 근무가 없습니다.</Card>
+      ) : (
+        <Card>
+          <ul className="divide-y divide-line">
+            {mine.map((s) => {
+              const open = covers.find((c) => c.status === 'OPEN' && c.shiftId === s.id);
+              return (
+                <li key={s.id} className="px-4 py-1 text-sm">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="py-2 font-medium">
+                      {dayLabel(s.date)}
+                      {s.date === today && ' (오늘)'}
+                      <span className="ml-2 font-normal tabular-nums text-muted">
+                        {partName(data, s.partId)} {s.start}–{s.end}
+                      </span>
+                    </span>
+                    {open ? (
+                      <span className="flex shrink-0 items-center gap-2">
+                        <Badge tone="warning">대타 요청함</Badge>
+                        <button type="button" className={linkButton} disabled={cancel.isPending} onClick={() => cancel.mutate(open)}>
+                          취소
+                        </button>
+                      </span>
+                    ) : (
+                      asking !== s.id && (
+                        <button type="button" className={cx(linkButton, 'shrink-0')} onClick={() => ask(s.id)}>
+                          대타 요청
+                        </button>
+                      )
+                    )}
+                  </div>
+                  {!open && asking === s.id && (
+                    <form
+                      className="space-y-2 pb-2"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        request.mutate(s.id);
+                      }}
+                    >
+                      <input autoFocus maxLength={100} placeholder="사유 (안 써도 됩니다)" aria-label="대타 요청 사유" className={inputClass} value={reason} onChange={(e) => setReason(e.target.value)} />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-micro text-muted">사장님이 다른 사람에게 넘기면 근무가 빠집니다.</span>
+                        <span className="flex shrink-0 gap-2">
+                          <Button type="button" size="sm" variant="ghost" onClick={() => ask(null)}>
+                            닫기
+                          </Button>
+                          <Button type="submit" size="sm" variant="primary" disabled={request.isPending}>
+                            요청 보내기
+                          </Button>
+                        </span>
+                      </div>
+                    </form>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      )}
+    </>
   );
 }
 

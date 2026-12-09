@@ -37,7 +37,7 @@ class WorkerPortalServiceTest {
     final ScheduleChangeRepository changes = mock(ScheduleChangeRepository.class);
     final JwtProvider jwt = new JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800);
     final WorkerPortalService portal = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class),
-            changes,
+            changes, mock(CoverRequestService.class),
             mock(StaffService.class), mock(StoreService.class), new BCryptPasswordEncoder(4), jwt, new LoginThrottle());
     final Worker worker = new Worker();
 

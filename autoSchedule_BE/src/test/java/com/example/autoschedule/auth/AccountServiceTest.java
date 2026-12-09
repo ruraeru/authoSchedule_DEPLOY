@@ -30,7 +30,8 @@ class AccountServiceTest {
     @SuppressWarnings("unchecked")
     final ObjectProvider<JavaMailSender> mail = mock(ObjectProvider.class);
     final AccountService service = new AccountService(users, refreshTokens, resetTokens, stores,
-            mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class), encoder,
+            mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class),
+            mock(com.example.autoschedule.repository.CoverRequestRepository.class), encoder,
             new LoginThrottle(), mail, "", "", "", "https://example.test");
     final User user = new User();
 
