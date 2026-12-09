@@ -36,18 +36,21 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final Duration refreshTtl;
     private final LoginThrottle throttle;
+    private final AccountService accountService;
     /** 없는 이메일에도 BCrypt 비교를 한 번 해서, 응답 시간으로 가입 여부가 드러나지 않게 한다. */
     private final String dummyHash;
 
     public AuthService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
                        JwtProvider jwtProvider, PasswordEncoder passwordEncoder,
-                       @Value("${jwt.refresh-ttl-seconds}") long refreshTtlSeconds, LoginThrottle throttle) {
+                       @Value("${jwt.refresh-ttl-seconds}") long refreshTtlSeconds, LoginThrottle throttle,
+                       AccountService accountService) {
         this.userRepository = userRepository;
         this.refreshTokenRepository = refreshTokenRepository;
         this.jwtProvider = jwtProvider;
         this.passwordEncoder = passwordEncoder;
         this.refreshTtl = Duration.ofSeconds(refreshTtlSeconds);
         this.throttle = throttle;
+        this.accountService = accountService;
         this.dummyHash = passwordEncoder.encode("dummy-password-for-timing");
     }
 
@@ -62,13 +65,15 @@ public class AuthService {
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
         user.setTermsAgreedAt(java.time.LocalDateTime.now());
+        User saved;
         try {
-            User saved = userRepository.saveAndFlush(user);
-            return new LoginResult(UserDto.Response.from(saved), issue(saved.getId()));
+            saved = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {
             // 동시 가입으로 existsByEmail 검사를 통과한 경우 (unique 제약)
             throw ApiException.conflict("이미 가입된 이메일입니다.");
         }
+        accountService.startVerification(saved); // 인증 메일(메일을 안 쓰는 설치면 바로 인증됨). 인증 전에도 모두 쓸 수 있다
+        return new LoginResult(UserDto.Response.from(saved), issue(saved.getId()));
     }
 
     @Transactional

@@ -37,7 +37,11 @@ export default function AccountCard() {
     <Card className="min-w-0">
       <h2 className="border-b border-line px-6 py-4 font-bold">계정</h2>
       <div className="space-y-6 px-6 py-5 text-sm">
-        <p className="text-muted">{user?.email}</p>
+        <p className="text-muted">
+          {user?.email}
+          {user?.emailVerified === true && ' · 이메일 인증됨'}
+          {user?.emailVerified === false && ' · 이메일 인증 전'}
+        </p>
         <form onSubmit={onChange} className="max-w-sm space-y-3">
           <h3 className="font-medium">비밀번호 변경</h3>
           <Field label="현재 비밀번호">

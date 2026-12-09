@@ -1,5 +1,5 @@
 // REST API (PRD §10). Spring Boot 서버(/api)로 요청한다.
-import type { CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template } from '../types';
+import type { CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template, User } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
 import { failure, netFetch } from './errors';
@@ -53,6 +53,10 @@ export const api = {
   retireStaff: (id: number): Promise<Staff> => http('POST', `/staff/${id}/retire`),
   restoreStaff: (id: number): Promise<Staff> => http('POST', `/staff/${id}/restore`),
 
+  /** 로그인한 사용자(이메일 인증 여부 포함)를 다시 읽는다 */
+  account: (): Promise<User> => http('GET', '/account'),
+  /** 이미 인증했으면 서버는 아무것도 보내지 않는다. 1분에 한 번, 하루 5번 */
+  resendVerification: (): Promise<null> => http('POST', '/account/verification/resend'),
   /** 성공하면 서버가 쿠키를 지운다. 새 비밀번호로 다시 로그인한다 */
   changePassword: (currentPassword: string, newPassword: string): Promise<null> =>
     http('PUT', '/account/password', { currentPassword, newPassword }),

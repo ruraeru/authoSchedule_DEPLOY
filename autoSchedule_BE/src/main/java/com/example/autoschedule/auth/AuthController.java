@@ -121,6 +121,20 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 메일의 인증 링크가 여는 화면이 부른다. 로그인 없이 토큰만으로 인증한다. */
+    @PostMapping("/verify-email")
+    public ResponseEntity<Void> verifyEmail(@Valid @RequestBody UserDto.VerifyEmail request, HttpServletRequest http) {
+        String ip = http.getRemoteAddr();
+        checkIp(Kind.VERIFY, ip, "-");
+        try {
+            accountService.verifyEmail(request.token());
+        } catch (ApiException e) {
+            throttle.recordIpFailure(Kind.VERIFY, ip);
+            throw e;
+        }
+        return ResponseEntity.noContent().build();
+    }
+
     private void checkIp(Kind kind, String ip, String maskedEmail) {
         try {
             throttle.checkIp(kind, ip);

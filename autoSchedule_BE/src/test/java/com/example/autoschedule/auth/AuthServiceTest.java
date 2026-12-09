@@ -26,7 +26,7 @@ class AuthServiceTest {
         u.setPasswordHash("h");
         when(users.findByEmail("jóse@x.com")).thenReturn(Optional.of(u));
         AuthService service = new AuthService(users, mock(RefreshTokenRepository.class), mock(JwtProvider.class),
-                encoder, 60, throttle);
+                encoder, 60, throttle, mock(AccountService.class));
 
         UserDto.LoginRequest req = new UserDto.LoginRequest();
         req.setEmail("Jóse@x.com");
@@ -45,7 +45,7 @@ class AuthServiceTest {
         when(encoder.encode(anyString())).thenReturn("dummy-hash");
         when(users.findByEmail("nobody@x")).thenReturn(Optional.empty());
         AuthService service = new AuthService(users, mock(RefreshTokenRepository.class), mock(JwtProvider.class),
-                encoder, 60, throttle);
+                encoder, 60, throttle, mock(AccountService.class));
 
         UserDto.LoginRequest req = new UserDto.LoginRequest();
         req.setEmail(" Nobody@X ");

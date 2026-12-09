@@ -14,7 +14,15 @@ async function send(path: string, body: unknown): Promise<void> {
   if (!res.ok) throw await failure(res);
 }
 
+/** 토큰마다 한 번만 보낸다: 토큰은 한 번 쓰면 끝이라, 같은 화면이 두 번 부르면(StrictMode) 두 번째가 실패로 보인다 */
+const verifying = new Map<string, Promise<void>>();
+
 export const auth = {
+  verifyEmail(token: string): Promise<void> {
+    let p = verifying.get(token);
+    if (!p) verifying.set(token, (p = send('verify-email', { token })));
+    return p;
+  },
   /** 가입 화면에서 약관·개인정보 처리방침에 동의해야만 부른다 */
   signup: (name: string, email: string, password: string) => post('signup', { name, email, password, agreed: true }),
   requestReset: (email: string) => send('password-reset', { email }),

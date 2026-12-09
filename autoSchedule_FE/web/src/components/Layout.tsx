@@ -4,6 +4,7 @@ import { auth } from '../api/auth';
 import { useStore } from '../api/queries';
 import { useAuth } from '../store/auth';
 import Icon, { Mark, type IconName } from './Icon';
+import VerifyNotice from './VerifyNotice';
 import { cx } from './ui';
 
 // short는 좁은 화면 하단 탭의 이름
@@ -83,6 +84,7 @@ export default function Layout() {
       <div className="min-w-0 flex-1 lg:py-2 lg:pr-2">
         {/* 좁은 화면에서는 하단 탭(56px)에 본문이 가리지 않게 아래를 띄운다 */}
         <main className="min-h-screen bg-surface px-4 pt-6 pb-24 lg:min-h-[calc(100vh-16px)] lg:rounded-2xl lg:border lg:border-line lg:px-8 lg:py-7">
+          <VerifyNotice />
           <Outlet />
         </main>
       </div>
