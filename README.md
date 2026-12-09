@@ -91,6 +91,8 @@ docker compose restart backup
 gunzip -c backups/<파일> | docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
 
+매장별 사용 기록(구성원 수, 근무표·확정 수, 알바생 제출, 최근 활동)은 `sh scripts/usage.sh`로 본다. 읽기만 한다.
+
 `backup` 서비스가 시작할 때 한 번, 그 뒤 24시간마다 DB를 `BACKUP_DIR`(기본 `./backups`)에 덤프하고 14일 지난 파일을 지운다. 같은 기기에만 남으므로, 디스크 고장에 대비하려면 `BACKUP_DIR`을 다른 기기·클라우드와 동기화되는 폴더로 바꾼다.
 
 > ⚠️ `docker compose down -v`는 DB 볼륨까지 지운다. 모든 데이터가 사라지니 백업 후에만 쓴다.
