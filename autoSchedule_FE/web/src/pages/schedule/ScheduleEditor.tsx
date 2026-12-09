@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toPng } from 'html-to-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import ShareLink from '../../components/ShareLink';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ApiError } from '../../api/errors';
@@ -370,9 +371,12 @@ export default function ScheduleEditor() {
         </div>
       )}
       {draft.status === 'CONFIRMED' && (
-        <p className="mt-3 text-sm text-muted">
-          확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
-        </p>
+        <div className="mt-3 space-y-3">
+          <p className="text-sm text-muted">
+            확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
+          </p>
+          <ShareLink code={store.shareCode} title="알바생에게 공유" />
+        </div>
       )}
     </div>
   );

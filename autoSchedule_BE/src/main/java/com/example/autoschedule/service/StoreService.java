@@ -39,6 +39,7 @@ public class StoreService {
     private static final int DEFAULT_BREAK_MINUTES = 30;
     /** 상시 근로자 수가 이 이상이면 5인 이상 사업장 */
     private static final int OVER_5_STAFF = 5;
+    private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     private final StoreRepository storeRepository;
     private final UserRepository userRepository;
@@ -49,7 +50,29 @@ public class StoreService {
     /** 매장이 없는 사용자는 프론트 기본값으로 매장을 만들어 돌려준다. */
     @Transactional
     public StoreDto.Response get(Long userId) {
-        return toResponse(ensureStore(userId));
+        Store store = ensureStore(userId);
+        if (store.getShareCode() == null) {
+            store.setShareCode(newShareCode());
+        }
+        return toResponse(store);
+    }
+
+    /** 링크를 새로 만든다. 예전 링크와 그 링크로 받은 알바생 로그인은 더 이상 쓸 수 없다. */
+    @Transactional
+    public StoreDto.Response rotateShareCode(Long userId) {
+        Store store = ensureStore(userId);
+        store.setShareCode(newShareCode());
+        return toResponse(store);
+    }
+
+    /** 헷갈리는 글자(0/o, 1/l/i)를 뺀 31자 × 10자리 = 약 49비트. 추측으로 맞힐 수 없다. */
+    private static String newShareCode() {
+        String alphabet = "abcdefghjkmnpqrstuvwxyz23456789";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 10; i++) {
+            sb.append(alphabet.charAt(RANDOM.nextInt(alphabet.length())));
+        }
+        return sb.toString();
     }
 
     @Transactional
@@ -209,6 +232,14 @@ public class StoreService {
         StoreHours weekday = hours.getOrDefault(Weekday.MON, hours.values().stream().findFirst().orElse(null));
         StoreHours weekend = hours.getOrDefault(Weekday.SAT, hours.getOrDefault(Weekday.SUN, weekday));
 
+        return new StoreDto.Response(store.getId(), store.getName(), store.getBranch() == null ? "" : store.getBranch(),
+                store.getSizeMode() == null ? Store.SizeMode.AUTO : store.getSizeMode(), store.getScale(),
+                open(weekday), close(weekday), open(weekend), close(weekend),
+                partItems(store), demandItems(store), store.getMinimumWage(), store.getShareCode());
+    }
+
+    /** 파트를 시작 시각 순서로. 알바생 링크 화면도 이 목록을 쓴다. */
+    public List<StoreDto.PartItem> partItems(Store store) {
         List<Part> parts = store.getParts().stream().sorted(Comparator.comparing(Part::getStartTime)).toList();
         List<StoreDto.PartItem> partItems = new ArrayList<>();
         for (int i = 0; i < parts.size(); i++) {
@@ -217,11 +248,7 @@ public class StoreService {
                     TimeCodec.formatStart(p.getStartTime()), TimeCodec.formatEnd(p.getStartTime(), p.getEndTime()),
                     p.getBreakMinutes(), p.getRequiredCount() == null ? 1 : p.getRequiredCount()));
         }
-
-        return new StoreDto.Response(store.getId(), store.getName(), store.getBranch() == null ? "" : store.getBranch(),
-                store.getSizeMode() == null ? Store.SizeMode.AUTO : store.getSizeMode(), store.getScale(),
-                open(weekday), close(weekday), open(weekend), close(weekend),
-                partItems, demandItems(store), store.getMinimumWage());
+        return partItems;
     }
 
     /** 같은 (시작, 종료, 인원)인 요일 행들을 days 로 묶는다. 7일 전부면 days 를 생략(매일)한다. */

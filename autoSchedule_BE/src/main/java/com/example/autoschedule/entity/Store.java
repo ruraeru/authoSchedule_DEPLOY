@@ -49,6 +49,10 @@ public class Store {
     @Column(name = "minimum_wage", nullable = false)
     private Integer minimumWage;
 
+    /** 알바생 링크(/s/{코드})의 코드. 예전 매장은 null 이고 처음 조회할 때 만든다. */
+    @Column(name = "share_code", length = 16, unique = true)
+    private String shareCode;
+
     @OneToMany(mappedBy = "store", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<StoreHours> hours = new ArrayList<>();
 

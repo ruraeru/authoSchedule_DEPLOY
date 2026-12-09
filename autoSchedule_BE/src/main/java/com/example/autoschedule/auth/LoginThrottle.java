@@ -26,6 +26,7 @@ public class LoginThrottle {
     public enum Kind {
         LOGIN(20, Duration.ofMinutes(10), "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."),
         REFRESH(20, Duration.ofMinutes(10), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
+        PIN(30, Duration.ofMinutes(10), "시도가 너무 많습니다. 잠시 후 다시 시도하세요."),
         SIGNUP(5, Duration.ofHours(1), "가입 시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
 
         final int max;

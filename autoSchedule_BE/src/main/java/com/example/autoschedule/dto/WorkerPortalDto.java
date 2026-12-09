@@ -1,0 +1,33 @@
+package com.example.autoschedule.dto;
+
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
+
+/** 알바생 링크(/s/{코드}) 화면이 주고받는 형태. 시급·전화번호 같은 남의 정보는 담지 않는다. */
+public class WorkerPortalDto {
+
+    public record Name(Long id, String name, boolean hasPin) {}
+
+    /** 링크 첫 화면: 이름을 고른다 */
+    public record Entry(String storeName, List<Name> staff) {}
+
+    public record LoginRequest(
+            @NotNull Long staffId,
+            @NotNull @Pattern(regexp = "^\\d{4}$", message = "PIN은 숫자 4자리입니다.") String pin) {}
+
+    public record Session(String token, Long staffId, String name) {}
+
+    public record Me(String storeName, StaffDto.Response staff, List<StoreDto.PartItem> parts) {}
+
+    public record AvailabilityRequest(
+            @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>> availableParts,
+            @Size(max = 100) List<@Size(max = 10) String> daysOff) {}
+
+    /** 확정된 근무표 한 달 */
+    public record Month(Long id, String yearMonth, List<ScheduleDto.ShiftBody> shifts) {}
+
+    public record Schedules(List<Name> staff, List<StoreDto.PartItem> parts, List<Month> months) {}
+}

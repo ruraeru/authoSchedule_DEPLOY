@@ -73,5 +73,7 @@ public class StoreDto {
             String weekendClose,
             List<PartItem> parts,
             List<DemandItem> demand,
-            Integer minimumWage) {}
+            Integer minimumWage,
+            /** 알바생 링크 코드: 프론트가 /s/{shareCode} 주소를 만든다 */
+            String shareCode) {}
 }

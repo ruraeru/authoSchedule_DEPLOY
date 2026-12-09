@@ -11,6 +11,7 @@ import CreateSchedule from './pages/CreateSchedule';
 import Generate from './pages/Generate';
 import NotFound from './pages/NotFound';
 import Onboarding from './pages/Onboarding';
+import Portal from './pages/Portal';
 import ScheduleEditor from './pages/schedule/ScheduleEditor';
 import Schedules from './pages/Schedules';
 import Settings from './pages/Settings';
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
     { path: '/login', element: <AuthPage mode="login" /> },
     { path: '/signup', element: <AuthPage mode="signup" /> },
     { path: '/onboarding', element: <Onboarding /> },
+    { path: '/s/:code', element: <Portal /> },
     {
       element: <Layout />,
       children: [

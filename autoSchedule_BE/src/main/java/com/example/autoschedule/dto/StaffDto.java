@@ -48,5 +48,9 @@ public class StaffDto {
             List<List<String>> availableParts,
             List<WorkTime> workHours,
             String phone,
-            List<String> daysOff) {}
+            List<String> daysOff,
+            /** 알바생이 링크에서 PIN 을 정했는지 */
+            boolean hasPin,
+            /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각(ISO). 미제출이면 null */
+            String availabilitySubmittedAt) {}
 }

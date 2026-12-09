@@ -24,6 +24,10 @@ export interface Staff {
   phone: string;
   /** 휴무 요청: 일할 수 없는 날짜(YYYY-MM-DD). 옛 데이터에는 없을 수 있다 */
   daysOff: string[];
+  /** 알바생이 링크에서 PIN을 정했는지. 옛 백엔드에는 없다 */
+  hasPin?: boolean;
+  /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각(ISO). 미제출이면 null */
+  availabilitySubmittedAt?: string | null;
 }
 
 export type PartTone = 'open' | 'middle' | 'close';
@@ -58,6 +62,8 @@ export interface Store {
   weekendClose: string;
   parts: Part[];
   minimumWage: number;
+  /** 알바생 링크 코드: /s/{shareCode}. 옛 백엔드에는 없다 */
+  shareCode?: string | null;
 }
 
 export interface Shift {

@@ -6,7 +6,8 @@ import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortParts } from '../lib/rules';
-import { DAY_LABELS } from '../lib/time';
+import ShareLink from '../components/ShareLink';
+import { DAY_LABELS, md } from '../lib/time';
 import type { EmploymentType, Part, Staff, WorkTime } from '../types';
 
 type Filter = 'ALL' | EmploymentType;
@@ -53,6 +54,7 @@ export default function StaffPage() {
           </Button>
         }
       />
+      <ShareLink code={store.shareCode} className="mb-4" />
       <div className="mb-4">
         <Segmented<Filter>
           value={filter}
@@ -67,12 +69,13 @@ export default function StaffPage() {
 
       <div className={cx('grid items-start gap-4', editing && 'xl:grid-cols-[1fr_420px]')}>
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[640px] text-sm">
+          <table className="w-full min-w-[720px] text-sm">
             <thead className="border-b border-line text-left text-xs text-muted">
               <tr>
                 <th className="px-4 py-3 font-normal">이름</th>
                 <th className="px-4 py-3 font-normal">고용 형태</th>
                 <th className="px-4 py-3 text-right font-normal">시급</th>
+                <th className="px-4 py-3 font-normal">가능 시간</th>
                 <th className="px-4 py-3 font-normal">연락처</th>
               </tr>
             </thead>
@@ -90,6 +93,9 @@ export default function StaffPage() {
                     {s.employmentType === 'FULL_TIME' ? <Badge tone="staff">직원 · {s.title}</Badge> : <span className="text-muted">알바 · 파트 근무</span>}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums">{s.hourlyWage.toLocaleString()}원</td>
+                  <td className="px-4 py-3">
+                    {s.availabilitySubmittedAt ? <span className="tabular-nums">제출 {md(s.availabilitySubmittedAt.slice(0, 10))}</span> : <span className="text-muted">미제출</span>}
+                  </td>
                   <td className="px-4 py-3 text-muted">{s.phone}</td>
                 </tr>
               ))}
@@ -116,6 +122,7 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
   };
   const save = useMutation({ mutationFn: () => api.saveStaff(s), onSuccess: done });
   const remove = useMutation({ mutationFn: () => api.deleteStaff(s.id), onSuccess: done });
+  const resetPin = useMutation({ mutationFn: () => api.resetPin(s.id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.staff }) });
   const full = s.employmentType === 'FULL_TIME';
   const daysOff = s.daysOff ?? [];
   // 오름차순, 중복 없음
@@ -293,7 +300,17 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
         )}
       </div>
 
-      {(save.error || remove.error) && <p className="text-sm text-danger">{(save.error ?? remove.error)!.message}</p>}
+      {initial.hasPin && (
+        <div className="flex items-center justify-between gap-3 text-caption">
+          <span className="text-muted">{resetPin.isSuccess ? 'PIN을 지웠습니다. 링크에서 새로 정하면 됩니다.' : '알바생 링크 PIN이 정해져 있습니다.'}</span>
+          {!resetPin.isSuccess && (
+            <Button size="sm" disabled={resetPin.isPending} onClick={() => window.confirm(`${initial.name}님의 PIN을 지울까요? 링크에서 새 PIN을 정해야 다시 들어올 수 있습니다.`) && resetPin.mutate()}>
+              PIN 초기화
+            </Button>
+          )}
+        </div>
+      )}
+      {(save.error || remove.error || resetPin.error) && <p className="text-sm text-danger">{(save.error ?? remove.error ?? resetPin.error)!.message}</p>}
       <div className="flex gap-2 pt-1">
         {s.id > 0 && (
           <Button variant="danger" onClick={() => window.confirm(`${initial.name}님을 삭제할까요? 근무표의 배치도 함께 삭제됩니다.`) && remove.mutate()}>

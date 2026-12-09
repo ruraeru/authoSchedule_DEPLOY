@@ -27,4 +27,10 @@ public class StoreController {
     public StoreDto.Response save(@AuthenticationPrincipal Long userId, @Valid @RequestBody StoreDto.Request request) {
         return storeService.save(userId, request);
     }
+
+    /** 알바생 링크 새로 만들기. 예전 링크는 끊긴다. */
+    @PostMapping("/share-code")
+    public StoreDto.Response rotateShareCode(@AuthenticationPrincipal Long userId) {
+        return storeService.rotateShareCode(userId);
+    }
 }

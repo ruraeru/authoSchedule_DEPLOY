@@ -104,6 +104,37 @@ public class StaffService {
         reportService.refreshAll(store, schedules);
     }
 
+    /** PIN 을 지운다. 그 알바생은 링크에서 PIN 을 다시 정해야 하고, 받아 둔 로그인은 끊긴다. */
+    @Transactional
+    public void resetPin(Long userId, Long workerId) {
+        owned(myStore(userId), workerId).setPinHash(null);
+    }
+
+    /** 알바생 링크에서 본인 정보를 읽는다. */
+    public StaffDto.Response view(Worker worker) {
+        return toResponse(worker, worker.getAvailability());
+    }
+
+    /**
+     * 알바생이 링크에서 낸 가능 시간. 직원(고정 근무)은 휴무 요청만 받는다.
+     * 지난 휴무 요청은 그대로 두고 오늘부터의 날짜만 낸 값으로 바꾼다.
+     */
+    @Transactional
+    public StaffDto.Response submitAvailability(Worker worker, List<List<String>> availableParts, List<String> daysOff) {
+        if (!worker.isFullTime()) {
+            List<WorkerAvailability> rows = partRows(worker.getStore(), worker, availableParts);
+            worker.getAvailability().clear();
+            worker.getAvailability().addAll(rows);
+        }
+        LocalDate today = LocalDate.now();
+        Set<LocalDate> requested = parseDaysOff(daysOff);
+        worker.getDaysOff().removeIf(d -> !d.isBefore(today));
+        requested.stream().filter(d -> !d.isBefore(today)).forEach(worker.getDaysOff()::add);
+        worker.setAvailabilitySubmittedAt(java.time.LocalDateTime.now());
+        workerRepository.saveAndFlush(worker);
+        return view(worker);
+    }
+
     // ---- 내부 ----
 
     /** 저장된 근무표 합계를 다시 계산한다. 규모(5인 이상 가산수당)와 시급이 바뀌면 값이 달라진다. */
@@ -252,7 +283,9 @@ public class StaffService {
         // 프론트 타입이 title/phone 을 string 으로 보므로 비어 있으면 빈 문자열로 돌려준다.
         return new StaffDto.Response(w.getId(), w.getName(), w.getEmploymentType(), orEmpty(w.getTitle()), w.getHourlyWage(),
                 w.isMinor(), w.getContractWeeklyHours(), preferred, availableParts, workHours, orEmpty(w.getPhone()),
-                w.getDaysOff().stream().sorted().map(LocalDate::toString).toList());
+                w.getDaysOff().stream().sorted().map(LocalDate::toString).toList(),
+                w.getPinHash() != null,
+                w.getAvailabilitySubmittedAt() == null ? null : w.getAvailabilitySubmittedAt().toString());
     }
 
     /** 휴무 요청 날짜 문자열을 검사해 중복 없이 돌려준다. 없으면 빈 집합. */

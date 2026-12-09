@@ -1,0 +1,123 @@
+package com.example.autoschedule.service;
+
+import com.example.autoschedule.auth.LoginThrottle;
+import com.example.autoschedule.auth.jwt.JwtProvider;
+import com.example.autoschedule.dto.ScheduleDto;
+import com.example.autoschedule.dto.WorkerPortalDto;
+import com.example.autoschedule.entity.Schedule;
+import com.example.autoschedule.entity.Shift;
+import com.example.autoschedule.entity.Store;
+import com.example.autoschedule.entity.Worker;
+import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.repository.ScheduleRepository;
+import com.example.autoschedule.repository.StoreRepository;
+import com.example.autoschedule.repository.WorkerRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * 알바생 링크: 계정 없이 매장 코드 + 이름 + 4자리 PIN 으로 들어온다.
+ * 할 수 있는 일은 본인 가능 시간·휴무 요청 내기와 확정된 근무표 보기뿐이다.
+ */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class WorkerPortalService {
+
+    /** 보여줄 확정 근무표 수(최신 달부터) */
+    private static final int MONTHS = 3;
+    private static final int PIN_MARK = 8;
+
+    private final StoreRepository storeRepository;
+    private final WorkerRepository workerRepository;
+    private final ScheduleRepository scheduleRepository;
+    private final StaffService staffService;
+    private final StoreService storeService;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtProvider jwtProvider;
+    private final LoginThrottle throttle;
+
+    public WorkerPortalDto.Entry entry(String code) {
+        Store store = store(code);
+        return new WorkerPortalDto.Entry(store.getName(), names(store));
+    }
+
+    /** PIN 이 아직 없으면 지금 넣은 값으로 정한다. 있으면 맞는지 본다. 5번 틀리면 15분 막는다. */
+    @Transactional
+    public WorkerPortalDto.Session login(String code, WorkerPortalDto.LoginRequest request, String ip) {
+        throttle.checkIp(LoginThrottle.Kind.PIN, ip);
+        Store store = store(code);
+        Worker worker = workerRepository.findByIdAndStoreId(request.staffId(), store.getId())
+                .orElseThrow(() -> ApiException.notFound("구성원을 찾을 수 없습니다."));
+        String key = "pin:" + worker.getId();
+        throttle.checkAllowed(key);
+        if (worker.getPinHash() == null) {
+            worker.setPinHash(passwordEncoder.encode(request.pin()));
+        } else if (!passwordEncoder.matches(request.pin(), worker.getPinHash())) {
+            throttle.recordFailure(key);
+            throttle.recordIpFailure(LoginThrottle.Kind.PIN, ip);
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "PIN이 맞지 않습니다.");
+        }
+        throttle.reset(key);
+        return new WorkerPortalDto.Session(jwtProvider.createWorkerToken(worker.getId(), mark(worker)),
+                worker.getId(), worker.getName());
+    }
+
+    public WorkerPortalDto.Me me(String code, String token) {
+        Worker worker = worker(code, token);
+        return new WorkerPortalDto.Me(worker.getStore().getName(), staffService.view(worker),
+                storeService.partItems(worker.getStore()));
+    }
+
+    @Transactional
+    public WorkerPortalDto.Me submit(String code, String token, WorkerPortalDto.AvailabilityRequest request) {
+        Worker worker = worker(code, token);
+        return new WorkerPortalDto.Me(worker.getStore().getName(),
+                staffService.submitAvailability(worker, request.availableParts(), request.daysOff()),
+                storeService.partItems(worker.getStore()));
+    }
+
+    /** 확정본만 보여준다. 작성 중인 표는 사장님만 본다. */
+    public WorkerPortalDto.Schedules schedules(String code, String token) {
+        Store store = worker(code, token).getStore();
+        List<WorkerPortalDto.Month> months = scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()).stream()
+                .filter(s -> s.getStatus() == Schedule.Status.CONFIRMED)
+                .limit(MONTHS)
+                .map(s -> new WorkerPortalDto.Month(s.getId(), s.getTargetYearMonth(),
+                        s.getShifts().stream().filter(x -> x.getStatus() == Shift.Status.NORMAL)
+                                .map(ScheduleDto.ShiftBody::from).toList()))
+                .toList();
+        return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months);
+    }
+
+    // ---- 내부 ----
+
+    private Store store(String code) {
+        return storeRepository.findByShareCode(code)
+                .orElseThrow(() -> ApiException.notFound("링크가 올바르지 않습니다. 사장님께 새 링크를 받아 주세요."));
+    }
+
+    /** 토큰의 구성원이 이 링크의 매장 소속이고 PIN 이 그대로일 때만 통과한다. */
+    private Worker worker(String code, String token) {
+        Store store = store(code);
+        return jwtProvider.parseWorker(token == null ? "" : token)
+                .flatMap(c -> workerRepository.findByIdAndStoreId(c.workerId(), store.getId())
+                        .filter(w -> w.getPinHash() != null && mark(w).equals(c.pinMark())))
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "다시 들어와 주세요."));
+    }
+
+    private List<WorkerPortalDto.Name> names(Store store) {
+        return workerRepository.findByStoreIdOrderById(store.getId()).stream()
+                .map(w -> new WorkerPortalDto.Name(w.getId(), w.getName(), w.getPinHash() != null)).toList();
+    }
+
+    private static String mark(Worker worker) {
+        String hash = worker.getPinHash();
+        return hash.substring(Math.max(0, hash.length() - PIN_MARK));
+    }
+}
