@@ -156,6 +156,13 @@ export interface Issue {
   date?: string;
 }
 
+/** GET /api/stores: 매장 전환 목록 */
+export interface StoreSummary {
+  id: number;
+  name: string;
+  branch: string;
+}
+
 export interface User {
   name: string;
   email: string;

@@ -26,12 +26,16 @@ class AccountServiceTest {
     final RefreshTokenRepository refreshTokens = mock(RefreshTokenRepository.class);
     final PasswordResetTokenRepository resetTokens = mock(PasswordResetTokenRepository.class);
     final StoreRepository stores = mock(StoreRepository.class);
+    final ScheduleRepository schedules = mock(ScheduleRepository.class);
+    final TemplateRepository templates = mock(TemplateRepository.class);
+    final WorkerRepository workers = mock(WorkerRepository.class);
+    final com.example.autoschedule.repository.CoverRequestRepository coverRequests = mock(com.example.autoschedule.repository.CoverRequestRepository.class);
+    final com.example.autoschedule.repository.AttendanceRepository attendance = mock(com.example.autoschedule.repository.AttendanceRepository.class);
     final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     @SuppressWarnings("unchecked")
     final ObjectProvider<JavaMailSender> mail = mock(ObjectProvider.class);
     final AccountService service = new AccountService(users, refreshTokens, resetTokens, mock(EmailVerificationTokenRepository.class), stores,
-            mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class),
-            mock(com.example.autoschedule.repository.CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class), encoder,
+            schedules, templates, workers, coverRequests, attendance, encoder,
             new LoginThrottle(), mail, "", "", "", "https://example.test");
     final User user = new User();
 
@@ -65,7 +69,7 @@ class AccountServiceTest {
         assertThat(status(catchThrowable(() -> service.delete(1L, "wrong")))).isEqualTo(HttpStatus.BAD_REQUEST);
         verify(users, never()).delete(any());
 
-        when(stores.findByUserId(1L)).thenReturn(Optional.empty());
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(java.util.List.of());
         service.delete(1L, "old-password");
         verify(users).delete(user);
         verify(refreshTokens).deleteByUserId(1L);
@@ -97,5 +101,76 @@ class AccountServiceTest {
                 Optional.of(new PasswordResetToken(1L, AccountService.hash("old"), Instant.now().minusSeconds(1))));
         assertThat(status(catchThrowable(() -> service.confirmReset("old", "brand-new-pw")))).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(encoder.matches("old-password", user.getPasswordHash())).isTrue();
+    }
+
+    // ---- 매장 여러 개 ----
+
+    private static com.example.autoschedule.entity.Store store(long id) {
+        com.example.autoschedule.entity.Store s = new com.example.autoschedule.entity.Store();
+        s.setId(id);
+        return s;
+    }
+
+    @Test
+    void deletingTheAccountRemovesEveryStore() {
+        var a = store(7);
+        var b = store(8);
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(java.util.List.of(a, b));
+
+        service.delete(1L, "old-password");
+
+        for (var s : java.util.List.of(a, b)) {
+            verify(attendance).deleteByStoreId(s.getId());
+            verify(coverRequests).deleteByStoreId(s.getId());
+            verify(workers).findByStoreIdOrderById(s.getId());
+            verify(stores).delete(s);
+        }
+        verify(users).delete(user);
+    }
+
+    @Test
+    void deletingAStoreRemovesOnlyThatStoreAndKeepsTheAccount() {
+        var b = store(8);
+        when(stores.findWithLockByIdAndUserId(8L, 1L)).thenReturn(Optional.of(b));
+        when(stores.countByUserId(1L)).thenReturn(2L);
+
+        service.deleteStore(1L, 8L, "old-password");
+
+        // 탈퇴와 같은 정리 순서(purge)를 탄다
+        org.mockito.InOrder order = org.mockito.Mockito.inOrder(users, coverRequests, attendance, schedules, templates, workers, stores);
+        order.verify(users).findWithLockById(1L);
+        order.verify(coverRequests).deleteByStoreId(8L);
+        order.verify(attendance).deleteByStoreId(8L);
+        order.verify(schedules).findByStoreIdOrderByTargetYearMonthDesc(8L);
+        order.verify(templates).findByStoreIdOrderByCreatedAtDesc(8L);
+        order.verify(workers).findByStoreIdOrderById(8L);
+        order.verify(stores).delete(b);
+        // 다른 매장(7)과 계정은 건드리지 않는다
+        verify(attendance, never()).deleteByStoreId(7L);
+        verify(coverRequests, never()).deleteByStoreId(7L);
+        verify(workers, never()).findByStoreIdOrderById(7L);
+        verify(stores, org.mockito.Mockito.times(1)).delete(any(com.example.autoschedule.entity.Store.class));
+        verify(users, never()).delete(any());
+        verify(refreshTokens, never()).deleteByUserId(any());
+    }
+
+    @Test
+    void theLastStoreCannotBeDeleted() {
+        when(stores.findWithLockByIdAndUserId(7L, 1L)).thenReturn(Optional.of(store(7)));
+        when(stores.countByUserId(1L)).thenReturn(1L);
+        assertThat(status(catchThrowable(() -> service.deleteStore(1L, 7L, "old-password")))).isEqualTo(HttpStatus.CONFLICT);
+        verify(stores, never()).delete(any(com.example.autoschedule.entity.Store.class));
+        verify(attendance, never()).deleteByStoreId(any());
+    }
+
+    @Test
+    void deletingAStoreNeedsThePasswordAndOwnership() {
+        when(stores.findWithLockByIdAndUserId(8L, 1L)).thenReturn(Optional.of(store(8)));
+        when(stores.countByUserId(1L)).thenReturn(2L);
+        assertThat(status(catchThrowable(() -> service.deleteStore(1L, 8L, "wrong")))).isEqualTo(HttpStatus.BAD_REQUEST);
+        // 9 는 남의 매장: (9, 1) 조회가 비어 있다
+        assertThat(status(catchThrowable(() -> service.deleteStore(1L, 9L, "old-password")))).isEqualTo(HttpStatus.NOT_FOUND);
+        verify(stores, never()).delete(any(com.example.autoschedule.entity.Store.class));
+        verify(attendance, never()).deleteByStoreId(any());
     }
 }

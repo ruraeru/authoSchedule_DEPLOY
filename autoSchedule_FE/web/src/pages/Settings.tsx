@@ -7,6 +7,7 @@ import PageHeader from '../components/PageHeader';
 import { Button, Card, QueryState } from '../components/ui';
 import type { Store } from '../types';
 import AccountCard from './settings/AccountCard';
+import StoresCard from './settings/StoresCard';
 import { InfoRows, PartsCard, SizeRows, storeError } from './settings/fields';
 
 export default function Settings() {
@@ -21,6 +22,7 @@ export default function Settings() {
     mutationFn: (s: Store) => api.updateStore(s),
     onSuccess: (s) => {
       qc.setQueryData(keys.store, s);
+      qc.invalidateQueries({ queryKey: keys.stores }); // 전환 메뉴의 이름
       // 지운 파트는 구성원·근무표에서도 정리되므로 다시 불러온다
       qc.invalidateQueries({ queryKey: keys.staff });
       qc.invalidateQueries({ queryKey: keys.schedules });
@@ -69,6 +71,7 @@ export default function Settings() {
         </dl>
       </Card>
       <PartsCard form={form} set={set} saved={store} />
+      <StoresCard store={store} />
       <AccountCard />
     </div>
   );

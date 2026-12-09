@@ -23,15 +23,15 @@ class TemplateServiceCopyPreviousMonthTest {
     final StoreRepository stores = mock(StoreRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
     final ScheduleRepository schedules = mock(ScheduleRepository.class);
-    final TemplateService service = new TemplateService(stores, mock(TemplateRepository.class), schedules, workers,
+    final TemplateService service = new TemplateService(new CurrentStore(stores), mock(TemplateRepository.class), schedules, workers,
             mock(PartRepository.class), mock(WorkerAvailabilityRepository.class), JsonMapper.builder().build(),
-            new ReportService(stores, schedules, workers));
+            new ReportService(new CurrentStore(stores), schedules, workers));
     final Store store = new Store();
 
     TemplateServiceCopyPreviousMonthTest() {
         store.setId(7L);
         store.setScale(Store.Scale.UNDER_5);
-        when(stores.findWithLockByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstWithLockByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.save(any(Schedule.class))).thenAnswer(i -> i.getArgument(0));
     }
 

@@ -104,8 +104,8 @@ class MonthAvailabilityGenerationTest {
         ScheduleRepository schedules = mock(ScheduleRepository.class);
         WorkerRepository workers = mock(WorkerRepository.class);
         WorkerAvailabilityRepository availability = mock(WorkerAvailabilityRepository.class);
-        ScheduleService service = new ScheduleService(stores, schedules, mock(ShiftRepository.class), workers,
-                mock(PartRepository.class), availability, new ReportService(stores, schedules, workers));
+        ScheduleService service = new ScheduleService(new CurrentStore(stores), schedules, mock(ShiftRepository.class), workers,
+                mock(PartRepository.class), availability, new ReportService(new CurrentStore(stores), schedules, workers));
         Store store = new Store();
         store.setId(7L);
         store.setScale(Store.Scale.UNDER_5);
@@ -118,7 +118,7 @@ class MonthAvailabilityGenerationTest {
         base.setWorker(w);
         base.setDayOfWeek(Weekday.MON);
         base.setPart(open);
-        when(stores.findWithLockByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstWithLockByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(workers.findByStoreIdAndRetiredAtIsNullOrderById(7L)).thenReturn(List.of(w));
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(w));
         when(availability.findByWorkerIdIn(any())).thenReturn(List.of(base));

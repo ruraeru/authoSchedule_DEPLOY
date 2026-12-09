@@ -35,7 +35,7 @@ public class AiScheduleService {
 
     private static final Pattern STAFF_REF = Pattern.compile("#(\\d+)");
 
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final WorkerRepository workerRepository;
     private final PartRepository partRepository;
     private final WorkerAvailabilityRepository availabilityRepository;
@@ -74,7 +74,7 @@ public class AiScheduleService {
     // ---------------------------------------------------------------- 1단계: 입력 수집
 
     private AiContext loadContext(Long userId, ScheduleDto.GenerateRequest req) {
-        Store store = storeRepository.findByUserId(userId)
+        Store store = currentStore.find(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         List<Worker> workers = workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId());
         if (workers.isEmpty()) throw ApiException.badRequest("직원·알바생을 먼저 등록하세요");
@@ -124,7 +124,7 @@ public class AiScheduleService {
 
     private ScheduleDto.Response save(Long userId, AiContext ctx, List<AcceptedLine> lines,
                                       Function<Map<Long, Worker>, String> comment, String engine) {
-        Store store = storeRepository.findWithLockByUserId(userId)
+        Store store = currentStore.findLocked(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         if (!store.getId().equals(ctx.storeId())) throw ApiException.conflict("매장 정보가 변경되었습니다. 다시 시도하세요.");
 

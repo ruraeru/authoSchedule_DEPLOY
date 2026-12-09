@@ -29,7 +29,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TemplateService {
 
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final TemplateRepository templateRepository;
     private final ScheduleRepository scheduleRepository;
     private final WorkerRepository workerRepository;
@@ -43,7 +43,7 @@ public class TemplateService {
     @Transactional(readOnly = true)
     public List<TemplateDto.Response> list(Long userId) {
         // 매장이 아직 없으면 빈 목록
-        return storeRepository.findByUserId(userId)
+        return currentStore.find(userId)
                 .map(store -> templateRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()).stream()
                         .map(this::toResponse).toList())
                 .orElse(List.of());
@@ -92,7 +92,7 @@ public class TemplateService {
      */
     @Transactional
     public ScheduleDto.Response applyToMonth(Long userId, Long templateId, TemplateDto.ApplyRequest req) {
-        Store store = storeRepository.findWithLockByUserId(userId)
+        Store store = currentStore.findLocked(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         Template template = ownedTemplate(store, templateId);
         return createMonth(store, YearMonth.from(req.getPeriodStart()), readBody(template),
@@ -105,7 +105,7 @@ public class TemplateService {
      */
     @Transactional
     public ScheduleDto.Response copyPreviousMonth(Long userId, TemplateDto.ApplyRequest req) {
-        Store store = storeRepository.findWithLockByUserId(userId)
+        Store store = currentStore.findLocked(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         YearMonth month = YearMonth.from(req.getPeriodStart());
         YearMonth prev = month.minusMonths(1);
@@ -344,7 +344,7 @@ public class TemplateService {
     // ---------------------------------------------------------------- 내부 유틸
 
     private Store myStore(Long userId) {
-        return storeRepository.findByUserId(userId)
+        return currentStore.find(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
     }
 

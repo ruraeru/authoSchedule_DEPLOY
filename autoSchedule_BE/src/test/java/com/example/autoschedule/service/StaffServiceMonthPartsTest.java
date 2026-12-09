@@ -29,7 +29,7 @@ class StaffServiceMonthPartsTest {
     final StoreRepository stores = mock(StoreRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
     final WorkerAvailabilityRepository availability = mock(WorkerAvailabilityRepository.class);
-    final StaffService service = new StaffService(stores, workers, availability, mock(StoreService.class),
+    final StaffService service = new StaffService(new CurrentStore(stores), workers, availability, mock(StoreService.class),
             mock(ShiftRepository.class), mock(ScheduleRepository.class), mock(ReportService.class),
             mock(ScheduleChangeRepository.class), mock(CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class));
     final Store store = new Store();
@@ -44,7 +44,7 @@ class StaffServiceMonthPartsTest {
         worker.setStore(store);
         worker.setEmploymentType(Worker.EmploymentType.PART_TIME);
         worker.setHourlyWage(10_000);
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(workers.findByIdAndStoreId(1L, 7L)).thenReturn(Optional.of(worker));
     }
 
@@ -166,7 +166,7 @@ class StaffServiceMonthPartsTest {
 
     @Test
     void deletingAPartRemovesItFromMonthTablesToo() {
-        StoreService storeService = new StoreService(stores, mock(UserRepository.class), availability, workers,
+        StoreService storeService = new StoreService(stores, new CurrentStore(stores), mock(UserRepository.class), availability, workers,
                 mock(ShiftRepository.class));
         when(stores.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 

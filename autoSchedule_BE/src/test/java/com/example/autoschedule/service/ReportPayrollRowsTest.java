@@ -21,7 +21,7 @@ class ReportPayrollRowsTest {
     final StoreRepository stores = mock(StoreRepository.class);
     final ScheduleRepository schedules = mock(ScheduleRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
-    final ReportService report = new ReportService(stores, schedules, workers);
+    final ReportService report = new ReportService(new CurrentStore(stores), schedules, workers);
 
     Store store = new Store();
     Worker over = worker(1L, "주휴 알바", Worker.EmploymentType.PART_TIME, 10_000);
@@ -65,7 +65,7 @@ class ReportPayrollRowsTest {
                 // 18~23시: 야간 1시간
                 shift("m1", minor, "2027-01-12", 18, 23, 0),
                 shift("r1", retired, "2027-01-04", 9, 12, 0));
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByIdAndStoreId(2L, 7L)).thenReturn(Optional.of(jan));
         when(schedules.findByStoreIdAndTargetYearMonth(7L, "2026-12")).thenReturn(List.of(dec));
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(over, under, full, minor, retired, idle));

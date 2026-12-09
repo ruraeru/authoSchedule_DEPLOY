@@ -195,7 +195,7 @@ class EmailVerificationTest {
     @Test
     void deletingTheAccountRemovesItsVerificationTokens() {
         AccountService service = account("smtp.example.test");
-        when(stores.findByUserId(1L)).thenReturn(Optional.empty());
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(java.util.List.of());
         service.delete(1L, "old-password");
         verify(verifyTokens).deleteByUserId(1L);
         verify(users).delete(user);

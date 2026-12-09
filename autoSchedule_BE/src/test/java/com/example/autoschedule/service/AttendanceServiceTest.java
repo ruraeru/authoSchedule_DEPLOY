@@ -82,7 +82,7 @@ class AttendanceServiceTest {
 
     /** 그 시각에 멈춘 시계로 만든 서비스 */
     AttendanceService at(LocalDateTime now) {
-        return new AttendanceService(records, stores, schedules, shifts, workers, Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
+        return new AttendanceService(records, new CurrentStore(stores), schedules, shifts, workers, Clock.fixed(now.atZone(ZONE).toInstant(), ZONE));
     }
 
     AttendanceService at(int hour, int minute) {
@@ -98,7 +98,7 @@ class AttendanceServiceTest {
         schedule.setStatus(Schedule.Status.CONFIRMED);
         for (Shift s : List.of(s1, s2, late)) schedule.addShift(s);
 
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByIdAndStoreId(2L, 7L)).thenReturn(Optional.of(schedule));
         when(schedules.findByStoreIdAndTargetYearMonthAndStatus(eq(7L), anyString(), any())).thenAnswer(inv ->
                 schedule.getTargetYearMonth().equals(inv.getArgument(1)) && schedule.getStatus() == inv.getArgument(2) ? List.of(schedule) : List.of());
@@ -418,7 +418,7 @@ class AttendanceServiceTest {
         at(9, 0).clockIn(a, "s1");
         Store other = new Store();
         other.setId(8L);
-        when(stores.findByUserId(5L)).thenReturn(Optional.of(other));
+        when(stores.findFirstByUserIdOrderByIdAsc(5L)).thenReturn(Optional.of(other));
         assertThat(status(catchThrowable(() -> at(15, 0).delete(5L, 1L)))).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(saved).hasSize(1);
 
@@ -433,7 +433,7 @@ class AttendanceServiceTest {
     @Test
     void recordsGoWithTheirWorkerButStayWhenTheyRetire() {
         when(schedules.findByStoreIdOrderByTargetYearMonthDesc(7L)).thenReturn(List.of(schedule));
-        StaffService staff = new StaffService(stores, workers, mock(WorkerAvailabilityRepository.class), mock(StoreService.class),
+        StaffService staff = new StaffService(new CurrentStore(stores), workers, mock(WorkerAvailabilityRepository.class), mock(StoreService.class),
                 shifts, schedules, mock(ReportService.class), mock(ScheduleChangeRepository.class),
                 mock(CoverRequestRepository.class), records);
         staff.retire(1L, 2L);
@@ -455,6 +455,7 @@ class AttendanceServiceTest {
         AccountService account = new AccountService(users, mock(RefreshTokenRepository.class), mock(PasswordResetTokenRepository.class),
                 mock(EmailVerificationTokenRepository.class), stores, schedules, mock(TemplateRepository.class), workers,
                 mock(CoverRequestRepository.class), records, encoder, new LoginThrottle(), mail, "", "", "", "https://example.test");
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(List.of(store));
         account.delete(1L, "password");
         verify(records).deleteByStoreId(7L);
     }

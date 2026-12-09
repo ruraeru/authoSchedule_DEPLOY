@@ -20,8 +20,8 @@ class ReportTotalsConsistencyTest {
     final StoreRepository stores = mock(StoreRepository.class);
     final ScheduleRepository schedules = mock(ScheduleRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
-    final ReportService report = new ReportService(stores, schedules, workers);
-    final ScheduleService service = new ScheduleService(stores, schedules, mock(ShiftRepository.class), workers,
+    final ReportService report = new ReportService(new CurrentStore(stores), schedules, workers);
+    final ScheduleService service = new ScheduleService(new CurrentStore(stores), schedules, mock(ShiftRepository.class), workers,
             mock(PartRepository.class), mock(WorkerAvailabilityRepository.class), report);
 
     Store store = new Store();
@@ -65,7 +65,7 @@ class ReportTotalsConsistencyTest {
         store.setId(7L);
         store.setScale(Store.Scale.OVER_5);
         store.setMinimumWage(10_320);
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByIdAndStoreId(jan.getId(), 7L)).thenReturn(Optional.of(jan));
         when(schedules.findByStoreIdAndTargetYearMonth(7L, "2026-12")).thenReturn(dec == null ? List.of() : List.of(dec));
         when(schedules.findByStoreIdAndTargetYearMonth(7L, "2027-02")).thenReturn(List.of());
@@ -148,7 +148,7 @@ class ReportTotalsConsistencyTest {
         Schedule nov = schedule(5L, "2026-11");
         store.setId(7L);
         store.setScale(Store.Scale.UNDER_5);
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByIdAndStoreId(5L, 7L)).thenReturn(Optional.of(nov));
         when(schedules.findByStoreIdAndTargetYearMonth(eq(7L), anyString())).thenReturn(List.of());
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(part, lowPaid));
