@@ -122,6 +122,8 @@ export interface Schedule {
   updatedAt: string;
   /** 낙관적 잠금 버전. 저장할 때 그대로 돌려보낸다. 옛 백엔드에는 없다 */
   version?: number;
+  /** 확정된 근무표를 고쳐 저장한 응답에서만: 이번 저장으로 근무가 바뀐 사람 수 */
+  changedWorkers?: number;
 }
 
 export interface GenerateRequest {

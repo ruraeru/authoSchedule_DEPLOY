@@ -29,5 +29,9 @@ public class WorkerPortalDto {
     /** 확정된 근무표 한 달 */
     public record Month(Long id, String yearMonth, List<ScheduleDto.ShiftBody> shifts) {}
 
-    public record Schedules(List<Name> staff, List<StoreDto.PartItem> parts, List<Month> months) {}
+    /** 확정 뒤 바뀐 내 근무 한 줄. kind: ADDED | REMOVED | CHANGED */
+    public record Change(String changedAt, String kind, String date, String summary) {}
+
+    /** changes 는 본인 것만(최근 14일, 최신 먼저) */
+    public record Schedules(List<Name> staff, List<StoreDto.PartItem> parts, List<Month> months, List<Change> changes) {}
 }

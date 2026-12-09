@@ -125,6 +125,9 @@ export default function ScheduleEditor() {
   }, [confirm.isSuccess]);
   // 다른 달로 옮기면 "확정했습니다" 문구를 남기지 않는다
   useEffect(() => confirm.reset(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => save.reset(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 확정본을 고쳐 저장한 직후에만: 근무가 바뀐 사람 수
+  const changedWorkers = (!dirty && save.data?.server.changedWorkers) || 0;
   const saveTemplate = useMutation({
     mutationFn: async () => {
       const name = window.prompt('템플릿 이름', `${monthLabel(draft!.periodStart)} 기본`);
@@ -292,6 +295,12 @@ export default function ScheduleEditor() {
         </p>
       )}
 
+      {changedWorkers > 0 && (
+        <p role="status" className="mb-3 rounded-control bg-success-subtle px-4 py-3 text-sm text-success">
+          {changedWorkers}명의 근무가 바뀌었습니다. 알바생 링크에 변경 내역이 표시됩니다.
+        </p>
+      )}
+
       <div className={cx('mb-4 overflow-x-auto', view === 'month' && 'hidden')}>
         <Segmented<string>
           value={String(wi)}
@@ -412,7 +421,7 @@ export default function ScheduleEditor() {
       {draft.status === 'CONFIRMED' && (
         <div ref={shareRef} className="mt-3 space-y-3">
           <p className="text-sm text-muted">
-            {confirm.isSuccess ? '확정했습니다. 이제 알바생 링크에서 이 근무표가 보입니다.' : '확정된 근무표입니다.'} 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
+            {confirm.isSuccess ? '확정했습니다. 이제 알바생 링크에서 이 근무표가 보입니다.' : '확정된 근무표입니다.'} 수정 후 저장하면 근무가 바뀐 사람의 알바생 링크에 변경 내역이 표시됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
           </p>
           <ShareLink code={store.shareCode} storeName={store.name} title="알바생에게 공유" />
         </div>

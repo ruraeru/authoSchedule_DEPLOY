@@ -22,6 +22,15 @@ export interface PortalSchedules {
   parts: Part[];
   /** 확정된 근무표만, 최신 달부터 */
   months: { id: number; yearMonth: string; shifts: Shift[] }[];
+  /** 확정 뒤 바뀐 내 근무(최근 14일, 최신 먼저). 옛 백엔드에는 없다 */
+  changes?: PortalChange[];
+}
+export interface PortalChange {
+  changedAt: string;
+  kind: 'ADDED' | 'REMOVED' | 'CHANGED';
+  date: string;
+  /** 예: "1/5(화) 오픈 08:00–12:00 → 마감 17:00–22:00" */
+  summary: string;
 }
 
 const key = (code: string) => `worker:${code}`;

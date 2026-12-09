@@ -6,6 +6,8 @@ import com.example.autoschedule.dto.WorkerPortalDto;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.entity.ScheduleChange;
+import com.example.autoschedule.repository.ScheduleChangeRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerRepository;
@@ -14,19 +16,28 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class WorkerPortalServiceTest {
 
     final StoreRepository stores = mock(StoreRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
+    final ScheduleChangeRepository changes = mock(ScheduleChangeRepository.class);
     final JwtProvider jwt = new JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800);
     final WorkerPortalService portal = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class),
+            changes,
             mock(StaffService.class), mock(StoreService.class), new BCryptPasswordEncoder(4), jwt, new LoginThrottle());
     final Worker worker = new Worker();
 
@@ -83,6 +94,29 @@ class WorkerPortalServiceTest {
         assertThat(status(catchThrowable(() -> portal.me("code", jwt.createAccessToken(7L)))))
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(status(catchThrowable(() -> portal.me("code", null)))).isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void schedulesCarryOnlyTheLoggedInWorkersRecentChanges() {
+        String token = login("1234").token();
+        Worker other = new Worker();
+        other.setId(8L);
+        LocalDateTime at = LocalDateTime.of(2026, 11, 2, 9, 30);
+        ScheduleChange mine = new ScheduleChange(null, worker, at, ScheduleChange.REMOVED, LocalDate.of(2026, 11, 3), "11/3(화) 마감 17:00–22:00");
+        ScheduleChange theirs = new ScheduleChange(null, other, at, ScheduleChange.ADDED, LocalDate.of(2026, 11, 3), "11/3(화) 마감 17:00–22:00");
+        when(changes.findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(eq(7L), any())).thenReturn(List.of(mine));
+        when(changes.findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(eq(8L), any())).thenReturn(List.of(theirs));
+
+        List<WorkerPortalDto.Change> got = portal.schedules("code", token).changes();
+
+        assertThat(got).containsExactly(
+                new WorkerPortalDto.Change("2026-11-02T09:30", ScheduleChange.REMOVED, "2026-11-03", "11/3(화) 마감 17:00–22:00"));
+        verify(changes, never()).findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(eq(8L), any());
+        verify(changes, never()).findAll();
+        // 14일보다 오래된 것은 묻지 않는다
+        verify(changes).findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(eq(7L),
+                org.mockito.ArgumentMatchers.argThat(since -> since.isAfter(LocalDateTime.now().minusDays(15))
+                        && since.isBefore(LocalDateTime.now().minusDays(13))));
     }
 
     @Test

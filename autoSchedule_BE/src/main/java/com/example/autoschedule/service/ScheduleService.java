@@ -18,6 +18,7 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.time.format.TextStyle;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -121,11 +122,17 @@ public class ScheduleService {
      * PUT /schedules/{id}/shifts. shifts·leaves 를 통째로 교체한다.
      * 연차가 있는 날의 같은 사람 근무는 버린다(연차 등록 시 기존 근무 삭제 규칙).
      * 같은 id 를 삭제+삽입하면 flush 순서(insert 먼저)로 PK 충돌이 나므로, id 가 같은 행은 제자리 갱신한다.
+     * 확정된 근무표도 이 경로로는 고칠 수 있고, 그때 바뀐 근무를 사람별로 schedule_changes 에 남긴다(알바생 링크에 표시).
      */
     @Transactional
     public ScheduleDto.Response saveAll(Long userId, Long scheduleId, ScheduleDto.SaveShiftsRequest req) {
-        Schedule schedule = editableSchedule(userId, scheduleId);
+        Schedule schedule = ownedSchedule(userId, scheduleId);
+        boolean confirmed = schedule.getStatus() == Schedule.Status.CONFIRMED;
         if (req.getVersion() != null && req.getVersion() != schedule.getVersion()) {
+            throw ApiException.conflict(ApiExceptionHandler.STALE_SCHEDULE);
+        }
+        // 확정본은 알바생이 보고 있다. 버전을 안 보낸 옛 화면이 남의 수정을 덮어쓰지 못하게 한다
+        if (confirmed && req.getVersion() == null) {
             throw ApiException.conflict(ApiExceptionHandler.STALE_SCHEDULE);
         }
         Lookup lookup = lookup(schedule.getStore().getId());
@@ -162,6 +169,16 @@ public class ScheduleService {
 
         ShiftValidator.validate(incoming.stream().map(WorkBlock::of).toList());
 
+        // 아래에서 저장된 근무를 제자리에서 고치므로, 비교는 그 전에 한다
+        List<ScheduleChange> changes = List.of();
+        if (confirmed) {
+            if (incoming.stream().anyMatch(s -> s.getStatus() == Shift.Status.TENTATIVE)) {
+                throw ApiException.conflict("확정된 근무표에는 시간 미정 근무를 넣을 수 없습니다. 출퇴근 시간을 정해 주세요.");
+            }
+            changes = changes(schedule, schedule.getShifts(), incoming, LocalDateTime.now());
+            schedule.getChanges().addAll(changes);
+        }
+
         schedule.getShifts().removeIf(s -> !seen.contains(s.getId()));
         for (Shift s : incoming) {
             Shift managed = existing.get(s.getId());
@@ -170,7 +187,62 @@ public class ScheduleService {
         }
         touch(schedule);
         scheduleRepository.flush(); // version 증가를 응답에 반영
-        return reportService.toResponse(schedule.getStore(), schedule);
+        ScheduleDto.Response response = reportService.toResponse(schedule.getStore(), schedule);
+        response.setChangedWorkers((int) changes.stream().map(c -> c.getWorker().getId()).distinct().count());
+        return response;
+    }
+
+    /**
+     * 확정본의 저장 전(before)·후(after) 근무를 비교해 사람별 변경 줄을 만든다. 연차·미정은 알바생 화면에 없어 보지 않는다.
+     * 사람·날짜·시각·파트가 같으면 id 가 달라도 같은 근무다. 같은 id 가 같은 사람에게 남아 있으면 CHANGED, 아니면 REMOVED/ADDED.
+     */
+    static List<ScheduleChange> changes(Schedule schedule, Collection<Shift> before, Collection<Shift> after, LocalDateTime now) {
+        Map<String, Shift> old = byContent(before);
+        Map<String, Shift> next = byContent(after);
+        Map<String, Shift> removed = new LinkedHashMap<>(); // id -> 사라진 근무
+        old.forEach((key, s) -> {
+            if (!next.containsKey(key)) removed.put(s.getId(), s);
+        });
+        List<ScheduleChange> out = new ArrayList<>();
+        next.forEach((key, s) -> {
+            if (old.containsKey(key)) return;
+            Shift was = removed.get(s.getId());
+            if (was != null && was.getWorker().getId().equals(s.getWorker().getId())) {
+                removed.remove(s.getId());
+                // 날짜가 그대로면 뒤쪽 날짜는 생략한다
+                String to = was.getWorkDate().equals(s.getWorkDate()) ? slot(s) : describe(s);
+                out.add(new ScheduleChange(schedule, s.getWorker(), now, ScheduleChange.CHANGED, s.getWorkDate(),
+                        describe(was) + " → " + to));
+            } else {
+                out.add(new ScheduleChange(schedule, s.getWorker(), now, ScheduleChange.ADDED, s.getWorkDate(), describe(s)));
+            }
+        });
+        removed.values().forEach(s -> out.add(
+                new ScheduleChange(schedule, s.getWorker(), now, ScheduleChange.REMOVED, s.getWorkDate(), describe(s))));
+        return out;
+    }
+
+    private static Map<String, Shift> byContent(Collection<Shift> shifts) {
+        Map<String, Shift> map = new LinkedHashMap<>();
+        for (Shift s : shifts) {
+            if (s.getStatus() != Shift.Status.NORMAL) continue;
+            map.putIfAbsent(s.getWorker().getId() + "|" + s.getWorkDate() + "|" + s.getStartTime() + "|" + s.getEndTime()
+                    + "|" + (s.getPart() == null ? "" : s.getPart().getId()), s);
+        }
+        return map;
+    }
+
+    /** "1/5(화) 오픈 08:00–12:00" */
+    private static String describe(Shift s) {
+        LocalDate d = s.getWorkDate();
+        return d.getMonthValue() + "/" + d.getDayOfMonth()
+                + "(" + d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ") " + slot(s);
+    }
+
+    /** "오픈 08:00–12:00" (직원 근무는 시각만) */
+    private static String slot(Shift s) {
+        return (s.getPart() == null ? "" : s.getPart().getName() + " ")
+                + TimeText.format(s.getStartTime()) + "–" + TimeText.formatEnd(s.getStartTime(), s.getEndTime());
     }
 
     // ---------------------------------------------------------------- 개별 근무 블록
@@ -461,7 +533,7 @@ public class ScheduleService {
         return schedule;
     }
 
-    /** 확정된 근무표는 수정할 수 없다. */
+    /** 확정된 근무표는 에디터 저장(saveAll) 말고는 수정할 수 없다. */
     static void requireDraft(Schedule schedule) {
         if (schedule.getStatus() == Schedule.Status.CONFIRMED) {
             throw ApiException.conflict("확정된 근무표는 수정할 수 없습니다.");

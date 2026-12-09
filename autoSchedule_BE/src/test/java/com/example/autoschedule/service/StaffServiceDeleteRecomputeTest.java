@@ -50,7 +50,8 @@ class StaffServiceDeleteRecomputeTest {
 
         ReportService report = new ReportService(stores, schedules, workers);
         StaffService staff = new StaffService(stores, workers, mock(WorkerAvailabilityRepository.class),
-                mock(StoreService.class), mock(ShiftRepository.class), schedules, report);
+                mock(StoreService.class), mock(ShiftRepository.class), schedules, report,
+                mock(ScheduleChangeRepository.class));
 
         staff.delete(1L, 1L);
 

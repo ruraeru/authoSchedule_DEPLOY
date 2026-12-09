@@ -9,6 +9,7 @@ import com.example.autoschedule.entity.Shift;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.repository.ScheduleChangeRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerRepository;
@@ -18,6 +19,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -32,10 +34,13 @@ public class WorkerPortalService {
     /** 보여줄 확정 근무표 수(최신 달부터) */
     private static final int MONTHS = 3;
     private static final int PIN_MARK = 8;
+    /** 변경 내역을 보여주는 기간(일) */
+    private static final int CHANGE_DAYS = 14;
 
     private final StoreRepository storeRepository;
     private final WorkerRepository workerRepository;
     private final ScheduleRepository scheduleRepository;
+    private final ScheduleChangeRepository changeRepository;
     private final StaffService staffService;
     private final StoreService storeService;
     private final PasswordEncoder passwordEncoder;
@@ -85,7 +90,8 @@ public class WorkerPortalService {
 
     /** 확정본만 보여준다. 작성 중인 표는 사장님만 본다. */
     public WorkerPortalDto.Schedules schedules(String code, String token) {
-        Store store = worker(code, token).getStore();
+        Worker worker = worker(code, token);
+        Store store = worker.getStore();
         List<WorkerPortalDto.Month> months = scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()).stream()
                 .filter(s -> s.getStatus() == Schedule.Status.CONFIRMED)
                 .limit(MONTHS)
@@ -93,7 +99,11 @@ public class WorkerPortalService {
                         s.getShifts().stream().filter(x -> x.getStatus() == Shift.Status.NORMAL)
                                 .map(ScheduleDto.ShiftBody::from).toList()))
                 .toList();
-        return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months);
+        List<WorkerPortalDto.Change> changes = changeRepository
+                .findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(worker.getId(), LocalDateTime.now().minusDays(CHANGE_DAYS))
+                .stream().map(c -> new WorkerPortalDto.Change(c.getChangedAt().toString(), c.getKind(),
+                        c.getWorkDate().toString(), c.getSummary())).toList();
+        return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months, changes);
     }
 
     // ---- 내부 ----
