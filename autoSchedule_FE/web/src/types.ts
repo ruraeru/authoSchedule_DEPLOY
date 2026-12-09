@@ -16,7 +16,7 @@ export interface Staff {
   title: string;
   hourlyWage: number;
   isMinor: boolean;
-  /** 알바생만 사용. 요일(0=월)별 고정 근무 파트 id. 고른 파트에는 반드시 배치한다 */
+  /** 알바생만 사용. 요일(0=월)별로 일할 수 있는 파트 id. 자동 생성은 이 안에서 필요한 인원만 배치한다(고른다고 반드시 배치하는 건 아님) */
   availableParts: string[][];
   /** 직원만 사용. 고정 근무 시간(출근–퇴근). 없으면 날마다 자유롭게 정한다 */
   /** 직원 고정 근무. 요일별(0=월) 출퇴근 시각, null이면 쉬는 날. 전체가 null이면 시간 자유 */
@@ -84,6 +84,19 @@ export interface Leave {
 export type WeeklyHolidayPolicy = 'MINIMIZE' | 'ALLOW';
 export type Priority = 'FAIRNESS' | 'COST';
 
+export type Engine = 'RULE' | 'AI';
+
+/** 서버가 저장된 근무표로 계산한 인건비. GET /schedules/{id}/report 의 summary와 같다. 옛 백엔드에는 없다 */
+export interface ScheduleTotals {
+  totalWorkHours: number;
+  basePay: number;
+  weeklyHolidayPay: number;
+  overtimePremium: number;
+  nightPremium: number;
+  totalLaborCost: number;
+  holidayPayTargetCount: number;
+}
+
 export interface Schedule {
   id: number;
   periodStart: string;
@@ -93,14 +106,22 @@ export interface Schedule {
   policy: { weeklyHolidayPay: WeeklyHolidayPolicy; priority: Priority };
   shifts: Shift[];
   leaves: Leave[];
+  /** AI 브리핑 또는 규칙 생성기 요약("자동 생성: 근무 96건 배치, …") */
   aiComment: string;
+  /** 생성 방식. source가 AI여도 RULE이면 자동 생성. 옛 데이터는 null/없음 */
+  engine?: Engine | null;
+  totals?: ScheduleTotals;
   updatedAt: string;
+  /** 낙관적 잠금 버전. 저장할 때 그대로 돌려보낸다. 옛 백엔드에는 없다 */
+  version?: number;
 }
 
 export interface GenerateRequest {
   periodStart: string;
   weeklyHolidayPay: WeeklyHolidayPolicy;
   priority: Priority;
+  /** 생략하면 서버가 RULE */
+  engine?: Engine;
 }
 
 export interface Template {
@@ -135,14 +156,10 @@ export interface ScheduleReport {
   status: Schedule['status'];
   /** 5인 이상이라 연장·야간 가산을 계산에 넣었는지 */
   premiumApplied: boolean;
-  summary: {
-    totalWorkHours: number;
-    basePay: number;
-    weeklyHolidayPay: number;
-    overtimePremium: number;
-    nightPremium: number;
-    totalLaborCost: number;
-    holidayPayTargetCount: number;
+  /** 그 달에 적용되는 법정 최저시급(2026 10,320 / 2027 10,700). 옛 백엔드에는 없다 */
+  minimumWage?: number;
+  belowMinimumWage?: { workerId: number; name: string; hourlyWage: number }[];
+  summary: ScheduleTotals & {
     holidayPayTargets: { workerId: number; name: string; qualifyingWeeks: number }[];
   };
   warnings: string[];

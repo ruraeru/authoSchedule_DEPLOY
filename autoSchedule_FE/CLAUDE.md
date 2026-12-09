@@ -21,33 +21,35 @@
 - 매장 기본값: `src/api/defaults.ts`.
 - 구성원:
   - 근무 파트: 평일·주말 구분이 없다. 시작 시각 순으로 정렬한다(`sortParts`, `api.getStore`).
-  - 생성된 근무(고정 근무, 자동 채우기, AI 생성)는 날짜 → 시작 시각 순이다(`sortShifts`).
-  - 알바생: `availableParts[요일][]`(0=월)는 고정 근무 파트다. 고른 칸에는 반드시 배치한다.
+  - 생성된 근무(고정 근무, 고정 근무 채우기, 자동·AI 생성)는 날짜 → 시작 시각 순이다(`sortShifts`).
+  - 알바생: `availableParts[요일][]`(0=월)는 그 요일에 일할 수 있는 파트다. 자동 생성(서버)은 이 안에서 파트별 필요 인원만 고른다. 고른다고 반드시 배치하지는 않는다. 에디터의 "고정 근무 채우기"(`fixedShifts`)만 고른 칸을 전부 채운다.
   - 직원: `workHours`는 요일별 `{start,end}|null` 배열(고정 근무)이다.
   - 휴무 요청: `daysOff`(`YYYY-MM-DD` 배열, 직원·알바생 공통). 그 날은 `canWork`가 false라 R-01 오류가 나고, `fixedShifts`·백엔드 미리 채우기·AI 생성·템플릿 적용이 근무를 넣지 않는다. 예전 데이터에는 값이 없을 수 있어 `isDayOff`로 읽는다.
 - 근무표는 달력 기준 한 달(1일~말일)이다. 화면은 주(월~일) 탭으로 나눈다(`weeksOf`).
 
 ## 근무표 생성
-- **AI 생성:** `POST /api/schedules/generate`. 백엔드 파이프라인이 프롬프트·검증·저장을 하고 Ollama 호환 서버(qwen)를 부른다(`../autoSchedule_BE`의 `OllamaClient`). 알바생도 AI가 배치하고, 규칙 위반 줄은 백엔드가 버린다.
+- **자동 생성(기본):** `POST /api/schedules/generate`에 `engine: 'RULE'`(생략해도 RULE). 서버의 규칙 생성기가 1초 안에 만들고, 못 채우면 422와 한국어 메시지를 준다. 결과 요약은 `aiComment`(에디터에서 "자동 생성 결과")에 담긴다. 근무표 `engine`이 `RULE`이면 목록·패널에서 "AI" 대신 "자동 생성"으로 부른다. 다시 생성은 그 근무표의 engine을 그대로 쓴다.
+- **AI 생성(선택):** `engine: 'AI'`. 생성 화면의 "AI로 생성" 체크 때만 쓰고, 긴 진행률 화면도 이때만 뜬다. 백엔드 파이프라인이 프롬프트·검증·저장을 하고 Ollama 호환 서버(qwen)를 부른다(`../autoSchedule_BE`의 `OllamaClient`). 알바생도 AI가 배치하고, 규칙 위반 줄은 백엔드가 버린다.
 - **규칙 기반 생성:**
-  - `fixedShifts`(`src/lib/rules.ts`): 고정 근무(직원 요일별 시각, 알바생 고른 파트)를 깐다. 에디터의 자동 채우기가 쓴다. 직접 만들기의 미리 채우기는 백엔드 `prefillFixed`가 같은 규칙으로 한다.
-  - `autoFill`(`src/lib/autofill.ts`): 에디터의 "자동 채우기". 기존 근무는 유지하고 고정 근무만 더한다. 필요 인원으로 사람을 더 넣지 않는다.
+  - `fixedShifts`(`src/lib/rules.ts`): 고정 근무(직원 요일별 시각, 알바생 고른 파트)를 깐다. 에디터의 "고정 근무 채우기"가 쓴다(서버 자동 생성기가 아니다). 직접 만들기의 미리 채우기는 백엔드 `prefillFixed`가 같은 규칙으로 한다.
+  - `autoFill`(`src/lib/autofill.ts`): 에디터의 "고정 근무 채우기". 기존 근무는 유지하고 고정 근무만 더한다. 필요 인원으로 사람을 더 넣지 않는다.
   - 필요 인원은 파트별 `required`이고, 겹치는 파트는 더한다(`requiredAt`).
-- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 규칙 위반(`severity: error`)이 있는 근무 블록은 주간·일간 보기에서 빨간 테두리와 사유(`title`, 스크린리더 문구)로 표시한다(`lib/issues.ts` `errorsByShift`). 부족/충족 평가 UI는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
+- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 규칙 위반(`severity: error`)이 있는 근무 블록은 주간·일간 보기에서 빨간 테두리와 사유(`title`, 스크린리더 문구)로 표시한다(`lib/issues.ts` `errorsByShift`). 돈 계산은 프론트에 없다(아래 인건비). 부족/충족 평가 UI는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
 
 ## 화면 (라우트 → 파일)
 - 로그인·회원가입: `/login`·`/signup` → `pages/Auth.tsx`. 로그인 가드는 `components/Layout.tsx`.
 - 매장 설정 마법사: `/onboarding` → `pages/Onboarding.tsx`. 가입 직후에만 보낸다(`Auth.tsx`). 3단계(매장·영업시간 → 사업장 규모 → 근무 파트·필요 인원), 저장하면 `/staff`로 간다. "나중에 설정"을 누르면 백엔드가 만든 기본 매장으로 시작한다. 사이드바 없이 뜨고 로그인 가드는 화면 안에 있다.
 - 대시보드: `/` → `pages/Dashboard.tsx`. 오늘 근무 띠(`components/TodayStrip.tsx`), 통계 띠, 직원 근무 현황. 제목 옆 배지로 규칙 위반 건수(`severity: error`)와 인원 부족 날 수(S-01)를 보여준다.
 - 근무표 목록: `/schedules` → `pages/Schedules.tsx`. 행마다 삭제 버튼(확인 창, `api.deleteSchedule`).
-- AI 생성: `/schedules/new` → `Generate.tsx`. 진행률 막대는 걸린 시간으로 추정한다.
+- 자동 생성: `/schedules/new` → `Generate.tsx`. 기본은 규칙 생성(즉시), "AI로 생성"을 켜면 진행률 막대(걸린 시간으로 추정)를 띄운다.
 - 직접 만들기: `/schedules/manual` → `CreateSchedule.tsx`.
 - 에디터: `/schedules/:id` → `pages/schedule/ScheduleEditor.tsx`.
   - 처음 여는 보기는 1024px 이상이면 인원별, 미만이면 일간이다(주간 표가 가로로 넘쳐서).
   - 보기: 한 달(`MonthView`), 파트별, 인원별, 일간(06–24시, 익일 마감·자정 넘는 근무가 있으면 그 시각까지 늘림). 인원별 보기의 알바생은 고정 근무 파트 순서로 나열한다(`sortByPart`).
-  - 기능: 전월·익월 이동, 자동 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(옆 패널, 확인 후 목록으로).
-  - 옆 패널(모든 보기): 집계, 인건비 리포트(`GET /api/schedules/{id}/report`, 저장된 근무표 기준이라 저장·확정 때 다시 불러온다), AI 브리핑, 이미지 저장·템플릿 저장·다시 생성(AI로 만든 근무표만, 새 초안을 만든다)·삭제.
-- 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 근무 파트 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
+  - 기능: 전월·익월 이동, 고정 근무 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(옆 패널, 확인 후 목록으로).
+  - 옆 패널(모든 보기): 집계, 인건비 한 블록(`GET /api/schedules/{id}/report`: 총 근무시간·기본급·주휴·가산·합계·주휴 대상·최저임금 미만자·경고. 저장된 근무표 기준이라 저장·확정 때 다시 불러오고, 저장 안 된 편집이 있으면 "저장하면 다시 계산됩니다"를 띄운다), 자동 생성 결과/AI 브리핑(`aiComment`), 이미지 저장·템플릿 저장·다시 생성(자동·AI로 만든 근무표만, 새 초안을 만든다)·삭제.
+  - 인건비 출처: 서버 한 곳. 근무표 응답의 `totals`(대시보드·목록, 옛 백엔드엔 없을 수 있어 optional)와 report `summary`는 같은 값이다. `lib/rules.ts`는 시간 기반 규칙 검증만 하고 금액을 계산하지 않는다. 최저임금은 report의 `minimumWage`(월 기준)를 우선하고 없으면 `store.minimumWage`.
+- 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 "가능한 근무 파트" 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
 - 템플릿: `/templates`.
 - 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
 
@@ -70,7 +72,7 @@
 - Tailwind 주의: `w-full`이 다른 너비 클래스를 이긴다. 너비를 따로 줄 때는 `inputBase`(w-full 없음)를 쓴다.
 
 ## 알려진 단순화 (`shortcut:` 주석)
-- 공휴일은 2026년만 하드코딩돼 있다(`lib/time.ts`).
+- 공휴일은 2026·2027년만 하드코딩돼 있다(`lib/time.ts`). 해마다 다음 해를 추가해야 한다.
 - 익일 마감은 영업시간만 된다. 파트·직원 고정 근무 시각은 24:00까지만 고른다. 백엔드도 `26:00` 표기를 그대로 받는다(`util/TimeCodec`).
 - 상시 근로자 수를 등록 구성원 수로 본다. 법 기준은 직전 1개월 평균 인원이다(`lib/rules.ts` `sizeOf`).
 - 생성 진행률은 실제 진행이 아니라 시간 기반 추정이다(`Generate.tsx`).

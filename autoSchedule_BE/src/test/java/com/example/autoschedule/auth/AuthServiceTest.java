@@ -16,6 +16,28 @@ import static org.mockito.Mockito.*;
 class AuthServiceTest {
 
     @Test
+    void throttleIsKeyedOnStoredEmailSoCollationVariantsShareOneCounter() {
+        UserRepository users = mock(UserRepository.class);
+        PasswordEncoder encoder = mock(PasswordEncoder.class);
+        LoginThrottle throttle = mock(LoginThrottle.class);
+        when(encoder.encode(anyString())).thenReturn("dummy-hash");
+        com.example.autoschedule.entity.User u = new com.example.autoschedule.entity.User();
+        u.setEmail("jose@x.com");
+        u.setPasswordHash("h");
+        when(users.findByEmail("jóse@x.com")).thenReturn(Optional.of(u));
+        AuthService service = new AuthService(users, mock(RefreshTokenRepository.class), mock(JwtProvider.class),
+                encoder, 60, throttle);
+
+        UserDto.LoginRequest req = new UserDto.LoginRequest();
+        req.setEmail("Jóse@x.com");
+        req.setPassword("pw");
+
+        assertThatThrownBy(() -> service.login(req)).isInstanceOf(AuthException.class);
+        verify(throttle).checkAllowed("jose@x.com");
+        verify(throttle).recordFailure("jose@x.com");
+    }
+
+    @Test
     void unknownEmailStillRunsPasswordCheckAndCountsFailure() {
         UserRepository users = mock(UserRepository.class);
         PasswordEncoder encoder = mock(PasswordEncoder.class);

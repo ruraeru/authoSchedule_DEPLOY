@@ -12,7 +12,9 @@ import com.example.autoschedule.repository.UserRepository;
 import com.example.autoschedule.repository.WorkerAvailabilityRepository;
 import com.example.autoschedule.repository.WorkerRepository;
 import com.example.autoschedule.util.TimeCodec;
+import com.example.autoschedule.exception.ApiException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -35,7 +37,6 @@ public class StoreService {
 
     private static final int DAYS = Weekday.values().length;
     private static final int DEFAULT_BREAK_MINUTES = 30;
-    private static final int DEFAULT_MINIMUM_WAGE = 10320;
     /** 상시 근로자 수가 이 이상이면 5인 이상 사업장 */
     private static final int OVER_5_STAFF = 5;
 
@@ -53,7 +54,19 @@ public class StoreService {
 
     @Transactional
     public Store ensureStore(Long userId) {
-        return storeRepository.findByUserId(userId).orElseGet(() -> create(userId, defaultRequest()));
+        return storeRepository.findByUserId(userId).orElseGet(() -> createOnce(userId));
+    }
+
+    /**
+     * 동시에 첫 요청 둘이 오면 unique(user_id) 가 한쪽을 거절한다. 진 쪽은 409 로 끝내고 다시 요청하게 한다.
+     * 새 트랜잭션에서 만들고 다시 읽으면 바깥 트랜잭션의 옛 스냅샷(REPEATABLE READ)이 파트·영업시간을 빈 값으로 읽는다.
+     */
+    private Store createOnce(Long userId) {
+        try {
+            return create(userId, defaultRequest());
+        } catch (DataIntegrityViolationException race) {
+            throw ApiException.conflict("매장을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.");
+        }
     }
 
     /** 매장이 없으면 만들고 있으면 수정한다. 파트·필요 인원·영업시간은 요청 내용으로 맞춘다. */
@@ -185,7 +198,7 @@ public class StoreService {
                         new StoreDto.PartItem(null, "미들", null, "12:00", "17:00", DEFAULT_BREAK_MINUTES, 1),
                         new StoreDto.PartItem(null, "마감", null, "17:00", "22:00", DEFAULT_BREAK_MINUTES, 1)),
                 null,
-                DEFAULT_MINIMUM_WAGE);
+                LaborRules.on(java.time.LocalDate.now()).minimumWage());
     }
 
     // ---- 읽기 ----

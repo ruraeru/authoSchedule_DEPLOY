@@ -125,5 +125,7 @@ export const seedWeek: Schedule = {
   leaves,
   aiComment:
     '직원 2명은 계약 40시간에 맞춰 피크 시간대 중심으로 출근 시간을 배치했습니다. 서하린 님 토요일은 연차 사용 여부 확인이 필요해 시간을 미정으로 두었습니다. 금요일 저녁 19:30–20:00에 1명이 부족합니다. 박하은 님은 토요일 17시 이후 근무가 어려워 교체가 필요합니다.',
+  engine: 'AI',
+  totals: { totalWorkHours: 100, basePay: 1032000, weeklyHolidayPay: 100000, overtimePremium: 0, nightPremium: 0, totalLaborCost: 1132000, holidayPayTargetCount: 1 },
   updatedAt: '2026-10-29T09:00:00',
 };

@@ -1,9 +1,10 @@
 // 회원가입·로그인. 서버(/api/auth/*)가 JWT를 HttpOnly 쿠키로 내려준다
 import type { User } from '../types';
+import { failure, netFetch } from './errors';
 
 async function post(path: string, body: unknown): Promise<User> {
-  const res = await fetch(`/api/auth/${path}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-  if (!res.ok) throw new Error((await res.text()) || `${res.status} ${res.statusText}`);
+  const res = await netFetch(`/api/auth/${path}`, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!res.ok) throw await failure(res);
   return res.json();
 }
 

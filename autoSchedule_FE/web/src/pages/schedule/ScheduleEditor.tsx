@@ -1,12 +1,14 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toPng } from 'html-to-image';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
+import { ApiError } from '../../api/errors';
 import { keys, useReport, useSchedule, useSchedules, useStaff, useStore } from '../../api/queries';
 import Icon from '../../components/Icon';
 import PageHeader from '../../components/PageHeader';
-import { Badge, Button, Card, cx, Loading, Segmented } from '../../components/ui';
+import type { Schedule } from '../../types';
+import { Badge, Button, Card, cx, ErrorState, Loading, Modal, Segmented } from '../../components/ui';
 import { autoFill } from '../../lib/autofill';
 import { errorsByShift } from '../../lib/issues';
 import { addMonths, datesBetween, hours, md, monthLabel, weeksOf, won } from '../../lib/time';
@@ -29,19 +31,25 @@ export default function ScheduleEditor() {
 
   const { data: store } = useStore();
   const { data: staff } = useStaff();
-  const { data: loaded, error } = useSchedule(id);
+  const { data: loaded, error, refetch, isFetching } = useSchedule(id);
   const { data: all } = useSchedules();
   const navigate = useNavigate();
-  const { draft, dirty, past, future, load, edit, undo, redo, markSaved } = useEditor();
-  const v = useValidation(draft, staff, store);
+  const { draft, dirty, past, future, load, sync, edit, undo, redo, markSaved } = useEditor();
+  const { data: report } = useReport(id);
+  // 법정 최저임금은 근무표 달 기준(리포트)을 우선한다
+  const v = useValidation(draft, staff, store, report?.minimumWage);
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (loaded && (draft?.id !== loaded.id || !dirty)) load(loaded);
-    // 서버 데이터가 바뀔 때만 다시 불러온다
+    if (loaded) sync(loaded);
+    // 서버 데이터가 바뀔 때만 맞춘다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
+
+  // 저장하지 않은 변경이 있으면 앱 안 이동(다른 근무표, 사이드바 등)도 확인한다. 쿼리만 바뀌는 이동(보기·주 전환)은 통과
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => useEditor.getState().dirty && currentLocation.pathname !== nextLocation.pathname);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -62,26 +70,31 @@ export default function ScheduleEditor() {
     };
   }, [undo, redo]);
 
+  // 요청을 보낸 시점의 내용을 같이 돌려줘서, 그 사이 고친 편집을 덮어쓰지 않게 한다
+  const afterSave = ({ sent, server }: { sent: Pick<Schedule, 'shifts' | 'leaves'>; server: Schedule }) => {
+    markSaved(sent, server);
+    qc.setQueryData(keys.schedule(id), server);
+    qc.invalidateQueries({ queryKey: keys.schedules, exact: true });
+    qc.invalidateQueries({ queryKey: keys.report(id) });
+  };
+  const snapshot = () => {
+    const d = useEditor.getState().draft!;
+    return { shifts: d.shifts, leaves: d.leaves, version: d.version };
+  };
   const save = useMutation({
-    mutationFn: () => api.saveSchedule(id, { shifts: draft!.shifts, leaves: draft!.leaves }),
-    onSuccess: (s) => {
-      markSaved(s);
-      qc.setQueryData(keys.schedule(id), s);
-      qc.invalidateQueries({ queryKey: keys.schedules, exact: true });
-      qc.invalidateQueries({ queryKey: keys.report(id) });
+    mutationFn: async () => {
+      const sent = snapshot();
+      return { sent, server: await api.saveSchedule(id, sent) };
     },
+    onSuccess: afterSave,
   });
   const confirm = useMutation({
     mutationFn: async () => {
-      if (useEditor.getState().dirty) await api.saveSchedule(id, { shifts: draft!.shifts, leaves: draft!.leaves });
-      return api.confirmSchedule(id);
+      const sent = snapshot();
+      if (useEditor.getState().dirty) await api.saveSchedule(id, sent);
+      return { sent, server: await api.confirmSchedule(id) };
     },
-    onSuccess: (s) => {
-      markSaved(s);
-      qc.setQueryData(keys.schedule(id), s);
-      qc.invalidateQueries({ queryKey: keys.schedules, exact: true });
-      qc.invalidateQueries({ queryKey: keys.report(id) });
-    },
+    onSuccess: afterSave,
   });
   const saveTemplate = useMutation({
     mutationFn: async () => {
@@ -93,9 +106,10 @@ export default function ScheduleEditor() {
     onSuccess: (t) => t && qc.invalidateQueries({ queryKey: keys.templates }),
   });
   const regenerate = useMutation({
-    mutationFn: () => api.generateSchedule({ periodStart: draft!.periodStart, weeklyHolidayPay: draft!.policy.weeklyHolidayPay, priority: draft!.policy.priority }),
+    mutationFn: () => api.generateSchedule({ periodStart: draft!.periodStart, weeklyHolidayPay: draft!.policy.weeklyHolidayPay, priority: draft!.policy.priority, engine: draft!.engine ?? 'RULE' }),
     onSuccess: (s) => {
       qc.invalidateQueries({ queryKey: keys.schedules });
+      useEditor.setState({ dirty: false }); // 확인 창에서 이미 알렸으니 이동 확인을 또 띄우지 않는다
       navigate(`/schedules/${s.id}`);
     },
   });
@@ -104,11 +118,13 @@ export default function ScheduleEditor() {
     onSuccess: () => {
       qc.removeQueries({ queryKey: keys.schedule(id) });
       qc.invalidateQueries({ queryKey: keys.schedules });
+      useEditor.setState({ dirty: false });
       navigate('/schedules', { replace: true });
     },
   });
 
-  if (error) return <p className="text-sm text-danger">근무표를 불러오지 못했습니다: {String(error.message)}</p>;
+  // 편집 중인 초안이 있으면 배경 새로고침이 실패해도 화면을 지키고 아래 배너로만 알린다
+  if (error && draft?.id !== id) return <ErrorState message={`근무표를 불러오지 못했습니다: ${error.message}`} busy={isFetching} onRetry={() => refetch()} />;
   if (!draft || draft.id !== id || !staff || !store || !v) return <Loading />;
 
   const weeks = weeksOf(datesBetween(draft.periodStart, draft.periodEnd));
@@ -133,7 +149,7 @@ export default function ScheduleEditor() {
     all?.filter((s) => s.periodStart === addMonths(draft.periodStart, n)).sort((a, b) => b.id - a.id)[0];
   const goMonth = (n: number) => {
     const to = monthSchedule(n);
-    if (!to || (dirty && !window.confirm('저장하지 않은 변경 사항이 사라집니다. 이동할까요?'))) return;
+    if (!to) return;
     navigate(`/schedules/${to.id}?view=${view}`);
   };
   const problems = errorsByShift(v.issues);
@@ -141,11 +157,25 @@ export default function ScheduleEditor() {
 
   const exportPng = async () => {
     if (!gridRef.current) return;
-    const url = await toPng(gridRef.current, { backgroundColor: '#ffffff', pixelRatio: 2 });
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `근무표_${draft.periodStart}.png`;
-    a.click();
+    setExportError(null);
+    try {
+      const url = await toPng(gridRef.current, { backgroundColor: '#ffffff', pixelRatio: 2 });
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `근무표_${draft.periodStart}.png`;
+      a.click();
+    } catch {
+      setExportError('이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
+    }
+  };
+  const errors = [save.error, confirm.error, saveTemplate.error, remove.error, regenerate.error].filter((e): e is Error => !!e);
+  // 다른 기기·탭에서 먼저 저장해 버전이 어긋난 경우(409): 최신본을 불러올 수 있게 한다
+  const conflict = [save.error, confirm.error].some((e) => e instanceof ApiError && e.status === 409);
+  const reloadLatest = async () => {
+    const { data } = await refetch();
+    if (data) load(data);
+    save.reset();
+    confirm.reset();
   };
 
   return (
@@ -195,9 +225,9 @@ export default function ScheduleEditor() {
                 })
               }
               disabled={draft.status === 'CONFIRMED'}
-              title="이미 넣은 근무는 두고, 직원 고정 근무와 알바생이 고른 파트를 채웁니다 (실행 취소 가능)"
+              title="이미 넣은 근무는 두고, 직원 고정 근무와 알바생이 가능한 파트로 고른 칸을 전부 채웁니다. 필요 인원은 따지지 않습니다 (실행 취소 가능)"
             >
-              자동 채우기
+              고정 근무 채우기
             </Button>
             <Button variant="ghost" size="sm" onClick={undo} disabled={!past.length} title="실행 취소 (⌘Z)" aria-label="실행 취소" className="w-8 px-0">
               <Icon name="undo" />
@@ -219,6 +249,15 @@ export default function ScheduleEditor() {
           </>
         }
       />
+
+      {error && (
+        <p role="alert" className="mb-3 flex flex-wrap items-center gap-2 rounded-control bg-danger-subtle px-4 py-3 text-sm text-danger">
+          최신 근무표를 불러오지 못했습니다. 편집한 내용은 그대로 있습니다. ({error.message})
+          <Button size="sm" onClick={() => refetch()} disabled={isFetching}>
+            다시 시도
+          </Button>
+        </p>
+      )}
 
       <div className={cx('mb-4 overflow-x-auto', view === 'month' && 'hidden')}>
         <Segmented<string>
@@ -254,17 +293,18 @@ export default function ScheduleEditor() {
           </div>
         )}
           <SidePanel
-            v={v}
             id={id}
             dirty={dirty}
             comment={draft.aiComment}
+            engine={draft.engine}
+            fallbackWage={store.minimumWage}
             actions={
               <div className="flex flex-col gap-2">
                 <div className="flex gap-2">
                   <Button size="sm" className="flex-1" onClick={exportPng} disabled={view === 'day'} title={view === 'day' ? '주간·한 달 보기에서 저장할 수 있습니다' : undefined}>
                     이미지 저장
                   </Button>
-                  <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate()}>
+                  <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate()} disabled={saveTemplate.isPending}>
                     템플릿으로 저장
                   </Button>
                 </div>
@@ -273,7 +313,7 @@ export default function ScheduleEditor() {
                     size="sm"
                     disabled={regenerate.isPending}
                     onClick={() =>
-                      window.confirm('같은 기간·정책으로 새 초안 근무표를 만듭니다. 지금 근무표는 그대로 남습니다. 1~3분 걸립니다. 진행할까요?') && regenerate.mutate()
+                      window.confirm(`같은 기간·정책으로 새 초안 근무표를 만듭니다. 지금 근무표는 저장된 내용 그대로 남지만, 저장하지 않은 변경 사항은 사라집니다.${draft.engine === 'AI' ? ' 1~3분 걸립니다.' : ''} 진행할까요?`) && regenerate.mutate()
                     }
                   >
                     {regenerate.isPending ? '생성 중…' : '다시 생성'}
@@ -297,7 +337,38 @@ export default function ScheduleEditor() {
       </div>
 
       {dialog && <ShiftDialog target={dialog} staff={staff} store={store} onClose={() => setDialog(null)} />}
-      {(save.error || confirm.error || remove.error || regenerate.error) && <p className="mt-3 text-sm text-danger">{String((save.error ?? confirm.error ?? remove.error ?? regenerate.error)!.message)}</p>}
+      {blocker.state === 'blocked' && (
+        <Modal
+          title="저장하지 않은 변경"
+          onClose={() => blocker.reset()}
+          footer={
+            <>
+              <Button onClick={() => blocker.reset()}>머무르기</Button>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  useEditor.setState({ dirty: false });
+                  blocker.proceed();
+                }}
+              >
+                변경 버리고 이동
+              </Button>
+            </>
+          }
+        >
+          <p className="text-sm">저장하지 않은 변경 사항이 사라집니다. 이동할까요?</p>
+        </Modal>
+      )}
+      {(errors.length > 0 || exportError) && (
+        <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-danger">
+          <p>{errors[0]?.message ?? exportError}</p>
+          {conflict && (
+            <Button size="sm" onClick={reloadLatest}>
+              최신 근무표 불러오기 (내 변경 사항은 사라집니다)
+            </Button>
+          )}
+        </div>
+      )}
       {draft.status === 'CONFIRMED' && (
         <p className="mt-3 text-sm text-muted">
           확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
@@ -331,7 +402,7 @@ function Legend() {
   );
 }
 
-function ReportCard({ id, dirty }: { id: number; dirty: boolean }) {
+function SidePanel({ id, dirty, comment, engine, fallbackWage, actions }: { id: number; dirty: boolean; comment: string; engine?: Schedule['engine']; fallbackWage: number; actions: ReactNode }) {
   const { data: r, error, isPending } = useReport(id);
   const row = (label: string, n: number) => (
     <div className="flex justify-between">
@@ -339,68 +410,52 @@ function ReportCard({ id, dirty }: { id: number; dirty: boolean }) {
       <span>{won(n)}</span>
     </div>
   );
-  return (
-    <Card className="p-4 text-caption">
-      <h3 className="text-sm font-bold">서버 인건비 계산</h3>
-      {dirty && <p className="mt-1.5 text-micro text-muted">마지막으로 저장한 근무표 기준입니다.</p>}
-      {isPending ? (
-        <p className="mt-2 text-muted">불러오는 중…</p>
-      ) : error ? (
-        <p className="mt-2 text-danger">{error.message}</p>
-      ) : (
-        <div className="mt-2 space-y-1">
-          {row('기본급', r.summary.basePay)}
-          {row('주휴수당', r.summary.weeklyHolidayPay)}
-          {r.premiumApplied && row('연장 가산', r.summary.overtimePremium)}
-          {r.premiumApplied && row('야간 가산', r.summary.nightPremium)}
-          <div className="flex justify-between border-t border-line pt-1 font-bold">
-            <span>합계</span>
-            <span>{won(r.summary.totalLaborCost)}</span>
-          </div>
-          {r.summary.holidayPayTargets.length > 0 && (
-            <p className="pt-1 text-muted">주휴수당 대상: {r.summary.holidayPayTargets.map((t) => t.name).join(', ')}</p>
-          )}
-          {r.warnings.map((w) => (
-            <p key={w} className="text-muted">{w}</p>
-          ))}
-        </div>
-      )}
-    </Card>
-  );
-}
-
-function SidePanel({ v, id, dirty, comment, actions }: { v: NonNullable<ReturnType<typeof useValidation>>; id: number; dirty: boolean; comment: string; actions: ReactNode }) {
+  const below = r?.belowMinimumWage ?? [];
   return (
     <aside className="grid content-start gap-4 lg:grid-cols-3 min-[1760px]:grid-cols-1">
-      <Card className="grid grid-cols-2 gap-y-3 p-4 text-caption">
-        <div>
-          <div className="text-muted">총 근무시간</div>
-          <div className="text-lg font-bold">{hours(v.totals.workMin)}</div>
-        </div>
-        <div>
-          <div className="text-muted">예상 인건비</div>
-          <div className="text-lg font-bold">{won(v.totals.cost)}</div>
-        </div>
-        <div>
-          <div className="text-muted">주휴수당 대상</div>
-          <div className="font-bold">알바생 {v.totals.weeklyHolidayCount}명</div>
-        </div>
-        <div>
-          <div className="text-muted">주휴수당 합계</div>
-          <div className="font-bold">{won(v.totals.holidayPay)}</div>
-        </div>
-        <div className="col-span-2">{actions}</div>
+      <Card className="p-4 text-caption">
+        <h3 className="text-sm font-bold">인건비</h3>
+        {dirty && <p className="mt-1.5 text-micro text-muted">마지막으로 저장한 근무표 기준입니다. 저장하면 다시 계산됩니다.</p>}
+        {isPending ? (
+          <p className="mt-2 text-muted">불러오는 중…</p>
+        ) : error ? (
+          <p className="mt-2 text-danger">{error.message}</p>
+        ) : (
+          <div className="mt-2 space-y-1">
+            <div className="pb-1">
+              <div className="text-muted">총 근무시간</div>
+              <div className="text-lg font-bold">{hours(r.summary.totalWorkHours * 60)}</div>
+            </div>
+            {row('기본급', r.summary.basePay)}
+            {row('주휴수당', r.summary.weeklyHolidayPay)}
+            {r.premiumApplied && row('연장 가산', r.summary.overtimePremium)}
+            {r.premiumApplied && row('야간 가산', r.summary.nightPremium)}
+            <div className="flex justify-between border-t border-line pt-1 font-bold">
+              <span>합계</span>
+              <span>{won(r.summary.totalLaborCost)}</span>
+            </div>
+            {r.summary.holidayPayTargets.length > 0 && (
+              <p className="pt-1 text-muted">주휴수당 대상: {r.summary.holidayPayTargets.map((t) => t.name).join(', ')}</p>
+            )}
+            {below.length > 0 && (
+              <p className="pt-1 text-warning">
+                최저임금({(r.minimumWage ?? fallbackWage).toLocaleString()}원) 미만: {below.map((b) => b.name).join(', ')}
+              </p>
+            )}
+            {r.warnings.map((w) => (
+              <p key={w} className="text-muted">{w}</p>
+            ))}
+          </div>
+        )}
+        <div className="mt-4">{actions}</div>
       </Card>
-
-      <ReportCard id={id} dirty={dirty} />
 
       {comment && (
         <Card className="p-4">
-          <h3 className="text-sm font-bold">AI 브리핑</h3>
-          <p className="mt-1.5 text-caption leading-relaxed text-muted">{comment}</p>
+          <h3 className="text-sm font-bold">{engine === 'RULE' ? '자동 생성 결과' : 'AI 브리핑'}</h3>
+          <p className="mt-1.5 text-caption leading-relaxed break-words whitespace-pre-line text-muted">{comment}</p>
         </Card>
       )}
     </aside>
   );
 }
-

@@ -2,6 +2,7 @@ package com.example.autoschedule.dto;
 
 import com.example.autoschedule.entity.Worker.EmploymentType;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -25,15 +26,15 @@ public class StaffDto {
             @NotBlank @Size(max = 50) String name,
             @NotNull EmploymentType employmentType,
             @Size(max = 50) String title,
-            @NotNull @Positive Integer hourlyWage,
+            @NotNull @Positive @Max(1_000_000) Integer hourlyWage,
             Boolean isMinor,
-            @Min(0) Integer contractWeeklyHours,
-            List<@NotNull @Min(0) Integer> preferredWeeklyHours,
-            List<List<String>> availableParts,
-            List<@Valid WorkTime> workHours,
+            @Min(0) @Max(168) Integer contractWeeklyHours,
+            @Size(max = 2) List<@NotNull @Min(0) @Max(168) Integer> preferredWeeklyHours,
+            @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>> availableParts,
+            @Size(max = 7) List<@Valid WorkTime> workHours,
             @Size(max = 20) String phone,
             /** 휴무 요청 날짜(YYYY-MM-DD). 없으면 빈 목록 */
-            @Size(max = 366) List<String> daysOff) {}
+            @Size(max = 366) List<@Size(max = 10) String> daysOff) {}
 
     public record Response(
             Long id,

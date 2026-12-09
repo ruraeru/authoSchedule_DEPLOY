@@ -72,9 +72,11 @@ public class AuthService {
 
     @Transactional
     public LoginResult login(UserDto.LoginRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
+        String typed = request.getEmail().trim().toLowerCase();
+        User user = userRepository.findByEmail(typed).orElse(null);
+        // DB 콜레이션(utf8mb4_unicode_ci)이 같은 주소로 보는 표기 차이마다 시도 횟수가 새로 생기지 않도록 저장된 이메일로 센다
+        String email = user == null ? typed : user.getEmail();
         throttle.checkAllowed(email);
-        User user = userRepository.findByEmail(email).orElse(null);
         boolean ok = passwordEncoder.matches(request.getPassword(), user == null ? dummyHash : user.getPasswordHash());
         if (user == null || !ok) {
             throttle.recordFailure(email);

@@ -4,13 +4,17 @@ import { api } from '../api';
 import { keys, useSchedules } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
-import { Badge, Button, Card, Loading } from '../components/ui';
-import { md, monthLabel } from '../lib/time';
+import { Badge, Button, Card, QueryState } from '../components/ui';
+import { md, monthLabel, won } from '../lib/time';
+import type { Schedule } from '../types';
 
 const SOURCE = { AI: 'AI 생성', TEMPLATE: '템플릿', MANUAL: '직접 작성' };
+// source는 규칙 생성도 AI로 남는다. engine이 RULE이면 자동 생성
+const sourceLabel = (s: Schedule) => (s.source === 'AI' && s.engine === 'RULE' ? '자동 생성' : SOURCE[s.source]);
 
 export default function Schedules() {
-  const { data } = useSchedules();
+  const q = useSchedules();
+  const data = q.data;
   const qc = useQueryClient();
   const remove = useMutation({
     mutationFn: api.deleteSchedule,
@@ -19,7 +23,7 @@ export default function Schedules() {
       qc.invalidateQueries({ queryKey: keys.schedules });
     },
   });
-  if (!data) return <Loading />;
+  if (!data) return <QueryState queries={[q]} />;
   return (
     <div>
       <PageHeader
@@ -31,7 +35,7 @@ export default function Schedules() {
               <Button>직접 만들기</Button>
             </Link>
             <Link to="/schedules/new">
-              <Button variant="primary">AI 근무표 생성</Button>
+              <Button variant="primary">자동 생성</Button>
             </Link>
           </>
         }
@@ -46,7 +50,7 @@ export default function Schedules() {
                 <div className="flex-1">
                   <div className="text-sm font-medium">{monthLabel(s.periodStart)}</div>
                   <div className="text-xs text-muted">
-                    {md(s.periodStart)} – {md(s.periodEnd)} · 근무 {s.shifts.length}건 · {SOURCE[s.source]}
+                    {md(s.periodStart)} – {md(s.periodEnd)} · 근무 {s.shifts.length}건 · {sourceLabel(s)}{s.totals && ` · 인건비 ${won(s.totals.totalLaborCost)}`}
                   </div>
                 </div>
                 {s.status === 'CONFIRMED' ? (

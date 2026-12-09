@@ -2,22 +2,23 @@ import { Link } from 'react-router-dom';
 import { useSchedules, useStaff, useStore } from '../api/queries';
 import PageHeader from '../components/PageHeader';
 import TodayStrip from '../components/TodayStrip';
-import { Avatar, Badge, Button, Card, cx, Loading, StatStrip } from '../components/ui';
+import { Avatar, Badge, Button, Card, cx, QueryState, StatStrip } from '../components/ui';
 import { DAY_LABELS, datesBetween, dayLabel, hours, md, monthLabel, shortRange, toMin, weeksOf, won, ymd } from '../lib/time';
 import { useValidation } from '../lib/useValidation';
 
 export default function Dashboard() {
-  const { data: store } = useStore();
-  const { data: staff } = useStaff();
-  const { data: schedules } = useSchedules();
+  const storeQ = useStore();
+  const staffQ = useStaff();
+  const schedulesQ = useSchedules();
+  const [store, staff, schedules] = [storeQ.data, staffQ.data, schedulesQ.data];
   const current = schedules?.[0];
   const v = useValidation(current, staff, store);
 
-  if (!schedules || !staff || !store) return <Loading />;
+  if (!schedules || !staff || !store) return <QueryState queries={[storeQ, staffQ, schedulesQ]} />;
 
   const newButton = (
     <Link to="/schedules/new">
-      <Button variant="primary">AI 근무표 생성</Button>
+      <Button variant="primary">자동 생성</Button>
     </Link>
   );
 
@@ -25,7 +26,7 @@ export default function Dashboard() {
     return (
       <div>
         <PageHeader title="대시보드" actions={newButton} />
-        <Card className="p-10 text-center text-sm text-muted">아직 근무표가 없습니다. 조건만 고르면 AI가 한 달 근무표를 만들어 드려요.</Card>
+        <Card className="p-10 text-center text-sm text-muted">아직 근무표가 없습니다. 조건만 고르면 한 달 근무표를 바로 만들어 드려요.</Card>
       </div>
     );
 
@@ -42,6 +43,7 @@ export default function Dashboard() {
   const weeks = weeksOf(dates);
   const week = weeks.find((w) => w.includes(today)) ?? weeks.find((w) => w.every(Boolean)) ?? weeks[0];
   const days = week.filter((d): d is string => d !== null);
+  const t = current.totals;
   const violations = v.issues.filter((i) => i.severity === 'error').length;
   // 필요 인원에 못 미치는 날 수(S-01은 시간대마다 따로 나오므로 날짜로 묶는다)
   const shortDays = new Set(v.issues.filter((i) => i.ruleId === 'S-01').map((i) => i.date)).size;
@@ -89,9 +91,9 @@ export default function Dashboard() {
 
       <StatStrip
         items={[
-          { label: '이번 달 총 근무시간', value: hours(v.totals.workMin), sub: `직원 ${fullTime.length}명 · 알바생 ${staff.length - fullTime.length}명` },
-          { label: '예상 인건비', value: won(v.totals.cost), sub: `주휴수당 ${won(v.totals.holidayPay)} 포함`, lead: true },
-          { label: '주휴수당 대상', value: `${v.totals.weeklyHolidayCount}명`, sub: '알바생 주 15시간 이상' },
+          { label: '이번 달 총 근무시간', value: t ? hours(t.totalWorkHours * 60) : '–', sub: `직원 ${fullTime.length}명 · 알바생 ${staff.length - fullTime.length}명` },
+          { label: '예상 인건비', value: t ? won(t.totalLaborCost) : '–', sub: t && `주휴수당 ${won(t.weeklyHolidayPay)} 포함`, lead: true },
+          { label: '주휴수당 대상', value: t ? `${t.holidayPayTargetCount}명` : '–', sub: '알바생 주 15시간 이상' },
         ]}
       />
 

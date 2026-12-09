@@ -56,4 +56,13 @@ class LaborCostCalculatorTest {
         // 21:00~27:00 = 6h, night 22:00~27:00 = 5h
         assertThat(calc(true, List.of(block(MON, 1260, 1620, 0))).nightPremium()).isEqualTo(25_000);
     }
+
+    @Test
+    void largeWageDoesNotOverflowInt() {
+        WorkerInfo rich = new WorkerInfo(1, "a", false, 1_000_000);
+        // 1,000,000 x 3,000 min (int 곱셈은 3e9 로 넘친다)
+        Result r = LaborCostCalculator.calculate(NOV, false, List.of(rich), List.of(
+                block(MON, 0, 1000, 0), block(MON.plusDays(1), 0, 1000, 0), block(MON.plusDays(2), 0, 1000, 0)));
+        assertThat(r.basePay()).isEqualTo(50_000_000L);
+    }
 }

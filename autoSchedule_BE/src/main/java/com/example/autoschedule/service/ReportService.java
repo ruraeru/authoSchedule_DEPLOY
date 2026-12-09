@@ -1,5 +1,6 @@
 package com.example.autoschedule.service;
 
+import com.example.autoschedule.dto.ScheduleDto;
 import com.example.autoschedule.dto.ScheduleReportDto;
 import com.example.autoschedule.dto.ScheduleReportDto.*;
 import com.example.autoschedule.entity.Schedule;
@@ -19,6 +20,8 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.TemporalAdjusters;
 import java.util.*;
+import java.util.function.Function;
+import java.util.function.Predicate;
 
 /**
  * 대시보드 리포트: 주휴수당 대상자 수와 예상 인건비를 서버에서 계산한다(PRD F4: LLM 이 아니라 서버가 수치를 계산).
@@ -39,29 +42,9 @@ public class ReportService {
         Schedule schedule = scheduleRepository.findByIdAndStoreId(scheduleId, store.getId())
                 .orElseThrow(() -> ApiException.notFound("근무표를 찾을 수 없습니다."));
 
-        YearMonth month = YearMonth.parse(schedule.getTargetYearMonth());
-        LocalDate first = month.atDay(1);
-        LocalDate last = month.atEndOfMonth();
-        LocalDate rangeStart = first.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-        LocalDate rangeEnd = last.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
-
-        List<Shift> shifts = new ArrayList<>(schedule.getShifts());
-        List<String> warnings = new ArrayList<>();
-        if (rangeStart.isBefore(first)) {
-            addNeighbor(store, month.minusMonths(1), d -> !d.isBefore(rangeStart), shifts, warnings, "이전 달");
-        }
-        if (rangeEnd.isAfter(last)) {
-            addNeighbor(store, month.plusMonths(1), d -> !d.isAfter(rangeEnd), shifts, warnings, "다음 달");
-        }
-
         List<Worker> workers = workerRepository.findByStoreIdOrderById(store.getId());
-        List<LaborCostCalculator.WorkerInfo> infos = workers.stream()
-                .map(w -> new LaborCostCalculator.WorkerInfo(w.getId(), w.getName(), w.isFullTime(), w.getHourlyWage()))
-                .toList();
-
-        boolean premiums = store.getScale() == Store.Scale.OVER_5;
-        LaborCostCalculator.Result r = LaborCostCalculator.calculate(month, premiums, infos,
-                LaborCostCalculator.payBlocks(shifts));
+        Computed c = compute(store, schedule, workers, repoNeighbors(store));
+        LaborCostCalculator.Result r = c.result();
 
         Map<Long, Worker> byId = new HashMap<>();
         workers.forEach(w -> byId.put(w.getId(), w));
@@ -86,11 +69,16 @@ public class ReportService {
             }
         }
 
+        int minimumWage = LaborRules.forMonth(c.month()).minimumWage();
+        List<BelowMinimum> below = workers.stream().filter(w -> w.getHourlyWage() < minimumWage)
+                .map(w -> BelowMinimum.builder().workerId(w.getId()).name(w.getName()).hourlyWage(w.getHourlyWage()).build())
+                .toList();
+
         return ScheduleReportDto.Response.builder()
                 .scheduleId(schedule.getId())
                 .month(schedule.getTargetYearMonth())
                 .status(schedule.getStatus())
-                .premiumApplied(premiums)
+                .premiumApplied(c.premiums())
                 .summary(Summary.builder()
                         .totalWorkHours(hours(r.workMinutes()))
                         .basePay(r.basePay()).weeklyHolidayPay(r.weeklyHolidayPay())
@@ -98,14 +86,98 @@ public class ReportService {
                         .totalLaborCost(r.total())
                         .holidayPayTargetCount(r.holidayPayTargetCount()).holidayPayTargets(targets).build())
                 .workers(rows)
-                .warnings(warnings)
+                .warnings(c.warnings())
+                .minimumWage(minimumWage)
+                .belowMinimumWage(below)
                 .build();
     }
 
+    // ---------------------------------------------------------------- 화면 응답용 합계 (리포트와 같은 계산)
+
+    /** 근무표 응답 + 서버 계산 합계. 근무표를 돌려주는 모든 경로가 이것을 쓴다. */
+    public ScheduleDto.Response toResponse(Store store, Schedule schedule) {
+        return ScheduleDto.Response.from(schedule, totals(compute(store, schedule,
+                workerRepository.findByStoreIdOrderById(store.getId()), repoNeighbors(store))));
+    }
+
+    /** 목록 응답. 이웃 달은 이미 읽은 목록에서 찾아 쿼리를 늘리지 않는다. */
+    public List<ScheduleDto.Response> toResponses(Store store, List<Schedule> schedules) {
+        List<Worker> workers = workerRepository.findByStoreIdOrderById(store.getId());
+        Function<YearMonth, List<Schedule>> neighbors = m -> schedules.stream()
+                .filter(x -> x.getTargetYearMonth().equals(m.toString())).toList();
+        return schedules.stream()
+                .map(x -> ScheduleDto.Response.from(x, totals(compute(store, x, workers, neighbors)))).toList();
+    }
+
+    /** 저장 컬럼(total_work_hours, expected_labor_cost, holiday_pay_target_count)을 리포트와 같은 계산으로 다시 채운다. */
+    public void refresh(Store store, Schedule schedule) {
+        applyStored(schedule, compute(store, schedule, workerRepository.findByStoreIdOrderById(store.getId()),
+                repoNeighbors(store)).result());
+    }
+
+    /** 구성원·규모가 바뀐 뒤 매장의 모든 근무표 저장 컬럼을 다시 채운다. */
+    public void refreshAll(Store store, List<Schedule> schedules) {
+        List<Worker> workers = workerRepository.findByStoreIdOrderById(store.getId());
+        Function<YearMonth, List<Schedule>> neighbors = m -> schedules.stream()
+                .filter(x -> x.getTargetYearMonth().equals(m.toString())).toList();
+        for (Schedule s : schedules) applyStored(s, compute(store, s, workers, neighbors).result());
+    }
+
+    private static void applyStored(Schedule schedule, LaborCostCalculator.Result r) {
+        schedule.setTotalWorkHours((int) Math.round(r.workMinutes() / 60.0));
+        schedule.setExpectedLaborCost((int) r.total());
+        schedule.setHolidayPayTargetCount(r.holidayPayTargetCount());
+    }
+
+    private static ScheduleDto.Totals totals(Computed c) {
+        LaborCostCalculator.Result r = c.result();
+        return ScheduleDto.Totals.builder().totalWorkHours(hours(r.workMinutes()))
+                .basePay(r.basePay()).weeklyHolidayPay(r.weeklyHolidayPay())
+                .overtimePremium(r.overtimePremium()).nightPremium(r.nightPremium()).totalLaborCost(r.total())
+                .holidayPayTargetCount(r.holidayPayTargetCount()).build();
+    }
+
+    // ---------------------------------------------------------------- 계산 한 곳
+
+    private record Computed(YearMonth month, boolean premiums, LaborCostCalculator.Result result,
+                            List<String> warnings) {}
+
+    /**
+     * 리포트·응답 합계·저장 컬럼이 모두 쓰는 유일한 계산 경로. 주는 월~일이고 월요일이 속한 달에 귀속된다
+     * (LaborCostCalculator). 달에 걸친 주는 이웃 달 근무를 함께 넣어 판정한다.
+     */
+    private Computed compute(Store store, Schedule schedule, List<Worker> workers,
+                             Function<YearMonth, List<Schedule>> neighbors) {
+        YearMonth month = YearMonth.parse(schedule.getTargetYearMonth());
+        LocalDate first = month.atDay(1);
+        LocalDate last = month.atEndOfMonth();
+        LocalDate rangeStart = first.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
+        LocalDate rangeEnd = last.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY));
+
+        List<Shift> shifts = new ArrayList<>(schedule.getShifts());
+        List<String> warnings = new ArrayList<>();
+        if (rangeStart.isBefore(first)) {
+            addNeighbor(neighbors.apply(month.minusMonths(1)), d -> !d.isBefore(rangeStart), shifts, warnings, "이전 달");
+        }
+        if (rangeEnd.isAfter(last)) {
+            addNeighbor(neighbors.apply(month.plusMonths(1)), d -> !d.isAfter(rangeEnd), shifts, warnings, "다음 달");
+        }
+
+        List<LaborCostCalculator.WorkerInfo> infos = workers.stream()
+                .map(w -> new LaborCostCalculator.WorkerInfo(w.getId(), w.getName(), w.isFullTime(), w.getHourlyWage()))
+                .toList();
+        boolean premiums = store.getScale() == Store.Scale.OVER_5;
+        return new Computed(month, premiums,
+                LaborCostCalculator.calculate(month, premiums, infos, LaborCostCalculator.payBlocks(shifts)), warnings);
+    }
+
+    private Function<YearMonth, List<Schedule>> repoNeighbors(Store store) {
+        return m -> scheduleRepository.findByStoreIdAndTargetYearMonth(store.getId(), m.toString());
+    }
+
     /** 이웃 달은 확정본이 있으면 그것, 없으면 가장 최근 작성 중 근무표의 근무를 쓴다. */
-    private void addNeighbor(Store store, YearMonth neighbor, java.util.function.Predicate<LocalDate> inRange,
-                             List<Shift> into, List<String> warnings, String label) {
-        List<Schedule> candidates = scheduleRepository.findByStoreIdAndTargetYearMonth(store.getId(), neighbor.toString());
+    private static void addNeighbor(List<Schedule> candidates, Predicate<LocalDate> inRange,
+                                    List<Shift> into, List<String> warnings, String label) {
         Optional<Schedule> chosen = candidates.stream().filter(s -> s.getStatus() == Schedule.Status.CONFIRMED)
                 .max(Comparator.comparing(Schedule::getId));
         if (chosen.isEmpty()) chosen = candidates.stream().max(Comparator.comparing(Schedule::getId));
@@ -116,7 +188,7 @@ public class ReportService {
         chosen.get().getShifts().stream().filter(s -> inRange.test(s.getWorkDate())).forEach(into::add);
     }
 
-    private static double hours(int minutes) {
+    static double hours(int minutes) {
         return Math.round(minutes / 60.0 * 100) / 100.0;
     }
 }

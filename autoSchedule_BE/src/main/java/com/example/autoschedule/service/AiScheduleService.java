@@ -2,6 +2,7 @@ package com.example.autoschedule.service;
 
 import com.example.autoschedule.ai.AiContext;
 import com.example.autoschedule.ai.AiContext.*;
+import com.example.autoschedule.ai.AiGenerationLimiter;
 import com.example.autoschedule.ai.AiSchedulePipeline;
 import com.example.autoschedule.ai.AiSchedulePipeline.AcceptedLine;
 import com.example.autoschedule.dto.ScheduleDto;
@@ -21,11 +22,12 @@ import java.time.YearMonth;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * AI 근무표 생성 (POST /schedules/generate).
- * 1) 입력 수집(짧은 읽기 트랜잭션) → 2) Gemini 호출·검증·보정(트랜잭션 밖) → 3) DRAFT 로 저장(짧은 쓰기 트랜잭션).
+ * 근무표 자동 생성 (POST /schedules/generate). engine=RULE(기본)은 서버 규칙 생성기, engine=AI 는 LLM.
+ * 1) 입력 수집(짧은 읽기 트랜잭션) → 2) 생성: RULE 은 즉시 계산, AI 는 호출·검증·보정(트랜잭션 밖) → 3) DRAFT 로 저장(짧은 쓰기 트랜잭션).
  */
 @Service
 @RequiredArgsConstructor
@@ -39,20 +41,34 @@ public class AiScheduleService {
     private final WorkerAvailabilityRepository availabilityRepository;
     private final ScheduleRepository scheduleRepository;
     private final AiSchedulePipeline pipeline;
+    private final AiGenerationLimiter limiter;
     private final PlatformTransactionManager transactionManager;
+    private final ReportService reportService;
 
     public ScheduleDto.Response generate(Long userId, ScheduleDto.GenerateRequest req) {
+        String engine = req.engineValue();
         TransactionTemplate readTx = new TransactionTemplate(transactionManager);
         readTx.setReadOnly(true);
         AiContext ctx = readTx.execute(status -> loadContext(userId, req));
 
-        AiSchedulePipeline.Result result = pipeline.run(ctx);
+        if (ScheduleDto.ENGINE_RULE.equals(engine)) {
+            RuleScheduleGenerator.Result result = RuleScheduleGenerator.generate(ctx);
+            if (result.lines().isEmpty()) {
+                throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                        "배치할 수 있는 근무가 없습니다. 알바생의 가능 파트와 영업시간, 필요 인원을 확인하세요.");
+            }
+            return new TransactionTemplate(transactionManager)
+                    .execute(status -> save(userId, ctx, result.lines(), workers -> result.summary(), engine));
+        }
+
+        // 읽기 트랜잭션은 끝났고 저장 트랜잭션은 아직 시작 전이라, 오래 걸리는 호출 동안 DB 락을 쥐지 않는다
+        AiSchedulePipeline.Result result = limiter.run(ctx.storeId(), () -> pipeline.run(ctx));
         if (result.lines().isEmpty()) {
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY, "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
         }
 
         TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
-        return writeTx.execute(status -> save(userId, ctx, result));
+        return writeTx.execute(status -> save(userId, ctx, result.lines(), workers -> buildComment(result, workers), engine));
     }
 
     // ---------------------------------------------------------------- 1단계: 입력 수집
@@ -108,7 +124,8 @@ public class AiScheduleService {
 
     // ---------------------------------------------------------------- 4단계: DRAFT 저장
 
-    private ScheduleDto.Response save(Long userId, AiContext ctx, AiSchedulePipeline.Result result) {
+    private ScheduleDto.Response save(Long userId, AiContext ctx, List<AcceptedLine> lines,
+                                      Function<Map<Long, Worker>, String> comment, String engine) {
         Store store = storeRepository.findWithLockByUserId(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         if (!store.getId().equals(ctx.storeId())) throw ApiException.conflict("매장 정보가 변경되었습니다. 다시 시도하세요.");
@@ -127,13 +144,14 @@ public class AiScheduleService {
         schedule.setStore(store);
         schedule.setTargetYearMonth(ctx.month().toString());
         schedule.setStatus(Schedule.Status.DRAFT);
-        schedule.setGenerationType(Schedule.GenerationType.AI);
+        schedule.setGenerationType(Schedule.GenerationType.AI); // DB ENUM 이라 값을 늘리지 않는다. 방식은 engine 에 둔다
+        schedule.setEngine(engine);
         schedule.setWeeklyHolidayPay(ctx.weeklyHolidayPay());
         schedule.setPriority(ctx.priority());
         schedule.setUpdatedAt(LocalDateTime.now());
 
         List<WorkBlock> blocks = new ArrayList<>();
-        for (AcceptedLine l : result.lines()) {
+        for (AcceptedLine l : lines) {
             Worker worker = workers.get(l.staffId());
             Part part = l.partId() == null ? null : parts.get(l.partId());
             if (worker == null || (l.partId() != null && part == null)) {
@@ -153,9 +171,9 @@ public class AiScheduleService {
         }
         ShiftValidator.validate(blocks); // 최종 방어선
 
-        ScheduleService.recompute(schedule);
-        schedule.setAiComment(buildComment(result, workers));
-        return ScheduleDto.Response.from(scheduleRepository.save(schedule));
+        reportService.refresh(store, schedule);
+        schedule.setAiComment(comment.apply(workers));
+        return reportService.toResponse(store, scheduleRepository.save(schedule));
     }
 
     /** notes 의 "#번호" 를 구성원 이름으로 복원하고, 서버가 아는 사실(제외 줄 수·미충원)을 덧붙인다. */

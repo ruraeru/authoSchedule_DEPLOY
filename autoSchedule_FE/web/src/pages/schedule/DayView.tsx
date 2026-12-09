@@ -1,7 +1,7 @@
 // 일간 타임라인: 출퇴근·휴게를 15분 단위로 드래그
 import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { blockKind } from '../../components/shiftDisplay';
-import { Avatar, Card, cx } from '../../components/ui';
+import { Avatar, Button, Card, cx } from '../../components/ui';
 import { breakRange, hoursOn, placeBreak, withTimes, workMin } from '../../lib/rules';
 import { dayIndex, DAY_LABELS, fromMin, hours, md, snap, toMin } from '../../lib/time';
 import { useEditor } from '../../store/editor';
@@ -51,8 +51,8 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
   const span = to - from;
   const pct = (m: number) => `${((m - from) / span) * 100}%`;
 
-  const people = staff
-    .filter((p) => dayShifts.some((s) => s.staffId === p.id) || schedule.leaves.some((l) => l.staffId === p.id && l.date === date))
+  // 근무가 없는 사람도 보여줘야 "근무 추가"를 누를 수 있다
+  const people = [...staff]
     .sort((a, b) => (a.employmentType === b.employmentType ? 0 : a.employmentType === 'FULL_TIME' ? -1 : 1));
 
   const begin = (e: ReactPointerEvent, mode: DragMode, s: Shift) => {
@@ -82,12 +82,15 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
     }
     setPreview(next);
   };
-  const end = () => {
+  const end = (e: ReactPointerEvent) => {
     if (drag && preview && JSON.stringify(preview) !== JSON.stringify(drag.orig)) {
       const p = preview;
       edit((s) => {
         s.shifts = s.shifts.map((x) => (x.id === p.id ? p : x));
       });
+    } else if (drag?.mode === 'move' && e.type === 'pointerup') {
+      // 끌지 않고 눌렀다 뗐으면 탭·클릭: 상세 창을 연다
+      onOpen({ date, shift: drag.orig });
     }
     setDrag(null);
     setPreview(null);
@@ -139,9 +142,12 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                     <div className="text-micro text-muted">
                       {p.employmentType === 'FULL_TIME' ? '직원' : p.isMinor ? '알바 · 연소자' : '알바'} · {leave ? '연차' : hours(work)}
                     </div>
+                    <Button size="sm" className="mt-1" onClick={() => onOpen({ date, staffId: p.id, partId: p.employmentType === 'FULL_TIME' ? null : store.parts[0]?.id })}>
+                      + 근무 추가
+                    </Button>
                   </div>
                 </div>
-                <div data-track className="relative h-16">
+                <div data-track className="relative min-h-16">
                   {hoursTicks.map((h) => (
                     <span key={h} className="absolute inset-y-0 border-l border-line/70" style={{ left: pct(h) }} />
                   ))}
@@ -162,10 +168,17 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                         className={cx('absolute inset-y-2 rounded-md border-[1.5px] select-none touch-none', barClass[kind], bad && 'ring-2 ring-danger', drag?.orig.id === s.id && 'shadow-md')}
                         style={{ left: pct(toMin(s.start)), width: `${((toMin(s.end) - toMin(s.start)) / span) * 100}%` }}
                         onPointerDown={(e) => begin(e, 'move', s)}
-                        onDoubleClick={() => onOpen({ date, shift: s })}
-                        title={bad ? bad.join('\n') : '드래그: 이동 · 양 끝: 출퇴근 조정 · 더블클릭: 상세 편집'}
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${s.start}–${s.end} 근무 수정${bad ? `, 규칙 위반: ${bad.join(', ')}` : ''}`}
+                        onKeyDown={(e) => {
+                          if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                            e.preventDefault();
+                            onOpen({ date, shift: s });
+                          }
+                        }}
+                        title={bad ? bad.join('\n') : '누르면 상세 편집 · 드래그: 이동 · 양 끝: 출퇴근 조정'}
                       >
-                        {bad && <span className="sr-only">규칙 위반: {bad.join(', ')}</span>}
                         {br && (
                           <span
                             onPointerDown={(e) => begin(e, 'break', s)}
@@ -175,6 +188,7 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                           />
                         )}
                         <span className="pointer-events-none relative block truncate px-2.5 pt-1 text-xs font-bold">
+                          {bad && <span aria-hidden className="mr-1 text-danger">⚠ 위반</span>}
                           {s.tentative ? '시간 미정 · AI 추천' : `${s.start}–${s.end}`}
                         </span>
                         <span className="pointer-events-none relative block truncate px-2.5 text-[10px] opacity-80">
@@ -190,11 +204,11 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
               </div>
             );
           })}
-          {people.length === 0 && <div className="p-8 text-center text-sm text-muted">이날 배치된 근무가 없습니다.</div>}
+          {dayShifts.length === 0 && <div className="p-8 text-center text-sm text-muted">이날 배치된 근무가 없습니다.</div>}
 
         </div>
       </Card>
-      <p className="text-xs text-muted">막대를 끌어 이동, 양 끝을 끌어 출퇴근 시각 조정(15분 단위), 빗금 구간을 끌어 휴게 이동. 더블클릭하면 상세 편집.</p>
+      <p className="text-xs text-muted">막대를 끌어 이동, 양 끝을 끌어 출퇴근 시각 조정(15분 단위), 빗금 구간을 끌어 휴게 이동. 막대를 누르면 상세 편집, 사람 옆 '근무 추가'로 근무를 더합니다.</p>
     </div>
   );
 }

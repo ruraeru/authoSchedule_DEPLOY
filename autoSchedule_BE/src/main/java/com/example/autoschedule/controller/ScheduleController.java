@@ -59,7 +59,7 @@ public class ScheduleController {
 
     @PutMapping("/{id}/shifts")
     public ScheduleDto.Response saveAll(@AuthenticationPrincipal Long userId, @PathVariable Long id,
-                                        @RequestBody ScheduleDto.SaveShiftsRequest request) {
+                                        @Valid @RequestBody ScheduleDto.SaveShiftsRequest request) {
         return scheduleService.saveAll(userId, id, request);
     }
 
@@ -85,13 +85,13 @@ public class ScheduleController {
 
     @PostMapping("/{id}/shifts")
     public ShiftBody addShift(@AuthenticationPrincipal Long userId, @PathVariable Long id,
-                              @RequestBody ShiftBody body) {
+                              @Valid @RequestBody ShiftBody body) {
         return scheduleService.addShift(userId, id, body);
     }
 
     @PutMapping("/{id}/shifts/{shiftId}")
     public ShiftBody updateShift(@AuthenticationPrincipal Long userId, @PathVariable Long id,
-                                 @PathVariable String shiftId, @RequestBody ShiftBody body) {
+                                 @PathVariable String shiftId, @Valid @RequestBody ShiftBody body) {
         return scheduleService.updateShift(userId, id, shiftId, body);
     }
 
@@ -104,7 +104,7 @@ public class ScheduleController {
 
     @PostMapping("/{id}/leaves")
     public LeaveBody addLeave(@AuthenticationPrincipal Long userId, @PathVariable Long id,
-                              @RequestBody LeaveBody body) {
+                              @Valid @RequestBody LeaveBody body) {
         return scheduleService.addLeave(userId, id, body);
     }
 }

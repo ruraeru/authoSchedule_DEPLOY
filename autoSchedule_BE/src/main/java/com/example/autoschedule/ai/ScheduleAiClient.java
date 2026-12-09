@@ -19,4 +19,10 @@ public interface ScheduleAiClient {
 
     /** 응답 JSON 문자열(스키마 강제)을 돌려준다. 실패하면 ApiException. */
     String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema);
+
+    /** 이 호출만의 시간 제한(남은 예산). 지원하지 않는 클라이언트는 자기 기본 제한을 쓴다. */
+    default String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema,
+                            java.time.Duration timeout) {
+        return generate(systemPrompt, turns, responseSchema);
+    }
 }

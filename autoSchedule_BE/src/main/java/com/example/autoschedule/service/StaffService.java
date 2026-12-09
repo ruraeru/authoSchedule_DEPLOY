@@ -7,6 +7,8 @@ import com.example.autoschedule.entity.Weekday;
 import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.entity.WorkerAvailability;
 import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.entity.Schedule;
+import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.ShiftRepository;
 import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerAvailabilityRepository;
@@ -37,6 +39,7 @@ public class StaffService {
 
     private static final int DAYS = Weekday.values().length;
     private static final int MAX_WEEKLY_HOURS_OVER_5 = 52;
+    static final int MAX_STAFF = 100;
     private static final int HOURS_PER_WEEK = 24 * 7;
 
     private final StoreRepository storeRepository;
@@ -44,6 +47,8 @@ public class StaffService {
     private final WorkerAvailabilityRepository availabilityRepository;
     private final StoreService storeService;
     private final ShiftRepository shiftRepository;
+    private final ScheduleRepository scheduleRepository;
+    private final ReportService reportService;
 
     /** 매장이 아직 없으면 빈 목록을 돌려준다. */
     public List<StaffDto.Response> list(Long userId) {
@@ -65,17 +70,23 @@ public class StaffService {
     public StaffDto.Response create(Long userId, StaffDto.Request request) {
         // 매장 설정을 열기 전에 직원부터 등록해도 되도록, 매장이 없으면 기본 매장을 만든다.
         Store store = storeService.ensureStore(userId);
+        if (workerRepository.countByStoreId(store.getId()) >= MAX_STAFF) {
+            throw ApiException.conflict("구성원은 매장당 최대 " + MAX_STAFF + "명까지 등록할 수 있습니다.");
+        }
         Worker worker = new Worker();
         worker.setStore(store);
         StaffDto.Response saved = write(store, worker, request);
         storeService.refreshScale(store);
+        refreshSchedules(store);
         return saved;
     }
 
     @Transactional
     public StaffDto.Response update(Long userId, Long workerId, StaffDto.Request request) {
         Store store = myStore(userId);
-        return write(store, owned(store, workerId), request);
+        StaffDto.Response saved = write(store, owned(store, workerId), request);
+        refreshSchedules(store); // 시급이 바뀌면 인건비가 바뀐다
+        return saved;
     }
 
     /** worker_availability 는 cascade 로 함께 지워지고, 근무·연차는 먼저 지운다(프론트 mock 과 같음). */
@@ -83,13 +94,22 @@ public class StaffService {
     public void delete(Long userId, Long workerId) {
         Store store = myStore(userId);
         Worker worker = owned(store, workerId);
+        // 메모리의 근무표에서도 그 사람의 근무를 빼야 아래 합계 재계산이 삭제 결과와 같다
+        List<Schedule> schedules = scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId());
+        schedules.forEach(s -> s.getShifts().removeIf(x -> x.getWorker().getId().equals(worker.getId())));
         shiftRepository.deleteByWorkerId(worker.getId());
         workerRepository.delete(worker);
         workerRepository.flush();
         storeService.refreshScale(store);
+        reportService.refreshAll(store, schedules);
     }
 
     // ---- 내부 ----
+
+    /** 저장된 근무표 합계를 다시 계산한다. 규모(5인 이상 가산수당)와 시급이 바뀌면 값이 달라진다. */
+    private void refreshSchedules(Store store) {
+        reportService.refreshAll(store, scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()));
+    }
 
     private Store myStore(Long userId) {
         return storeRepository.findByUserId(userId).orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));

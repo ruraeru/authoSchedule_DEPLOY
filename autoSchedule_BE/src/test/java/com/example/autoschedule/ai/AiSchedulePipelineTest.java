@@ -13,6 +13,7 @@ import java.time.YearMonth;
 import java.util.*;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AiSchedulePipelineTest {
 
@@ -30,6 +31,15 @@ class AiSchedulePipelineTest {
 
         FakeClient(String... replies) {
             this.replies = new ArrayDeque<>(List.of(replies));
+        }
+
+        final List<java.time.Duration> timeouts = new ArrayList<>();
+
+        @Override
+        public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema,
+                               java.time.Duration timeout) {
+            timeouts.add(timeout);
+            return generate(systemPrompt, turns, responseSchema);
         }
 
         @Override
@@ -99,6 +109,49 @@ class AiSchedulePipelineTest {
         assertThat(r.corrections()).isEqualTo(1);
         assertThat(r.lines()).hasSize(1);
         assertThat(r.removedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void doesNotStartCorrectionWhenLessThanMinimumRemains() {
+        FakeClient client = new FakeClient(UNKNOWN_STAFF);
+        client.callMillis = 100_000;
+        var p = new AiSchedulePipeline(client, JsonMapper.builder().build(),
+                100_000 + AiSchedulePipeline.MIN_REMAINING_MILLIS - 1, () -> client.now);
+        p.run(ctx());
+        assertThat(client.calls).isEqualTo(1);
+    }
+
+    @Test
+    void laterCallsGetRemainingBudgetAsTimeoutButTheFirstDoesNot() {
+        FakeClient client = new FakeClient(UNKNOWN_STAFF);
+        client.callMillis = 10_000;
+        new AiSchedulePipeline(client, JsonMapper.builder().build(), 150_000, () -> client.now).run(ctx());
+        assertThat(client.timeouts).containsExactly(java.time.Duration.ofMillis(140_000), java.time.Duration.ofMillis(130_000));
+    }
+
+    @Test
+    void unparsableReplyIsNotRetriedWhenLessThanMinimumRemains() {
+        FakeClient client = new FakeClient("not json");
+        client.callMillis = 100_000;
+        var p = new AiSchedulePipeline(client, JsonMapper.builder().build(),
+                100_000 + AiSchedulePipeline.MIN_REMAINING_MILLIS - 1, () -> client.now);
+        assertThatThrownBy(() -> p.run(ctx())).isInstanceOf(com.example.autoschedule.exception.ApiException.class);
+        assertThat(client.calls).isEqualTo(1);
+    }
+
+    @Test
+    void failsWith422WhenViolationsRemainThatCannotBeDropped() {
+        FakeClient client = new FakeClient(UNKNOWN_STAFF);
+        var p = new AiSchedulePipeline(client, JsonMapper.builder().build(), Long.MAX_VALUE, () -> client.now) {
+            @Override
+            List<com.example.autoschedule.service.ShiftValidator.Violation> collectViolations(AiContext c,
+                    List<AcceptedLine> lines) {
+                return lines.isEmpty() ? List.of() : List.of(new com.example.autoschedule.service.ShiftValidator.Violation(
+                        org.springframework.http.HttpStatus.CONFLICT, "no block ids", List.of()));
+            }
+        };
+        assertThatThrownBy(() -> p.run(ctx())).isInstanceOfSatisfying(com.example.autoschedule.exception.ApiException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
     }
 
     @Test

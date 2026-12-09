@@ -29,20 +29,20 @@ public class StoreDto {
      * required 는 이 파트 시간대의 필요 인원(없으면 1).
      */
     public record PartItem(
-            String id,
+            @Size(max = 40) String id,
             @NotBlank @Size(max = 50) String name,
-            String tone,
+            @Size(max = 20) String tone,
             @NotNull @Pattern(regexp = START) String start,
             @NotNull @Pattern(regexp = END) String end,
-            @Min(0) Integer breakMinutes,
-            @Min(0) Integer required) {}
+            @Min(0) @Max(1440) Integer breakMinutes,
+            @Min(0) @Max(100) Integer required) {}
 
     /** days 가 없으면 매일 적용한다. */
     public record DemandItem(
             @NotNull @Pattern(regexp = START) String start,
             @NotNull @Pattern(regexp = END) String end,
-            @NotNull @Min(0) Integer required,
-            @JsonInclude(JsonInclude.Include.NON_NULL) List<@NotNull @Min(0) @Max(6) Integer> days) {}
+            @NotNull @Min(0) @Max(100) Integer required,
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Size(max = 7) List<@NotNull @Min(0) @Max(6) Integer> days) {}
 
     /**
      * sizeMode 가 있으면 그것으로 규모를 정하고(size 는 무시), 없으면 size 를 수동 설정으로 본다.
@@ -57,9 +57,9 @@ public class StoreDto {
             @NotNull @Pattern(regexp = END) String close,
             @NotNull @Pattern(regexp = START) String weekendOpen,
             @NotNull @Pattern(regexp = END) String weekendClose,
-            @NotNull @Valid List<PartItem> parts,
-            @Valid List<DemandItem> demand,
-            @NotNull @Positive Integer minimumWage) {}
+            @NotNull @Size(max = 20) @Valid List<PartItem> parts,
+            @Size(max = 100) @Valid List<DemandItem> demand,
+            @NotNull @Positive @Max(1_000_000) Integer minimumWage) {}
 
     public record Response(
             Long id,

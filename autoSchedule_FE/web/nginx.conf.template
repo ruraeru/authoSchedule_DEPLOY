@@ -7,9 +7,20 @@ map $http_x_forwarded_proto $forwarded_proto {
     ''      $scheme;
 }
 
+server_tokens off;
+
 server {
     listen 80;
     root /usr/share/nginx/html;
+    client_max_body_size 1m;
+
+    # 보안 헤더. nginx 는 location 에 add_header 가 하나라도 있으면 server 의 add_header 를 물려주지 않으므로
+    # /assets/ 와 / 에 같은 줄을 다시 적는다(바꿀 때 세 곳을 같이 고친다).
+    # CSP: index.html 이 Google Fonts(CSS 는 googleapis, 글꼴 파일은 gstatic)를 불러온다. React 인라인 style 속성 때문에 style-src 에 'unsafe-inline'.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
 
     location /api/ {
         proxy_pass ${BACKEND_URL};
@@ -26,11 +37,19 @@ server {
     location /assets/ {
         expires 1y;
         add_header Cache-Control "public, immutable";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
     }
 
     # 새로고침·직접 접속(/schedules/3 등)을 앱으로
     location / {
         try_files $uri /index.html;
         add_header Cache-Control "no-cache";
+        add_header X-Content-Type-Options "nosniff" always;
+        add_header X-Frame-Options "DENY" always;
+        add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+        add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
     }
 }

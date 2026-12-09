@@ -4,14 +4,15 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { keys, useSchedules, useStaff } from '../api/queries';
 import PageHeader from '../components/PageHeader';
-import { Button, Card, Loading } from '../components/ui';
+import { Button, Card, QueryState } from '../components/ui';
 import { addMonths, md, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 import { Choice, Section } from './Generate';
 
 /** AI 없이 빈 근무표를 만들고 에디터에서 직접 채운다 */
 export default function CreateSchedule() {
-  const { data: staff } = useStaff();
-  const { data: schedules } = useSchedules();
+  const staffQ = useStaff();
+  const schedulesQ = useSchedules();
+  const [staff, schedules] = [staffQ.data, schedulesQ.data];
   const navigate = useNavigate();
   const qc = useQueryClient();
   const thisMonth = monthOf(ymd(new Date()));
@@ -27,7 +28,7 @@ export default function CreateSchedule() {
     },
   });
 
-  if (!staff || !schedules) return <Loading />;
+  if (!staff || !schedules) return <QueryState queries={[staffQ, schedulesQ]} />;
   const fixed = staff.filter((s) => s.employmentType === 'FULL_TIME' && s.workHours?.some(Boolean));
   // 같은 달의 작성 중 근무표는 새 근무표로 바뀐다 (확정된 건 남는다)
   const draft = schedules.find((s) => s.periodStart === month && s.status !== 'CONFIRMED');

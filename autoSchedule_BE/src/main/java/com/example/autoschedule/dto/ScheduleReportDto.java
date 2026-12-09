@@ -26,6 +26,20 @@ public class ScheduleReportDto {
         private List<WorkerRow> workers;
         /** 계산의 한계(이웃 달 근무표 없음 등) 안내 */
         private List<String> warnings;
+        /** 이 달에 적용되는 법정 최저시급(원). LaborRules 의 시행일 표에서 찾는다 */
+        private int minimumWage;
+        /** 시급이 법정 최저시급 미만인 구성원. 없으면 빈 목록 */
+        private List<BelowMinimum> belowMinimumWage;
+    }
+
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class BelowMinimum {
+        private Long workerId;
+        private String name;
+        private int hourlyWage;
     }
 
     @Getter

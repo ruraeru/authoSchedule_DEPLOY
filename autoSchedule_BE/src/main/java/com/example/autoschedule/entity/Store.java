@@ -10,7 +10,7 @@ import java.util.List;
 
 /** stores */
 @Entity
-@Table(name = "stores")
+@Table(name = "stores", uniqueConstraints = @UniqueConstraint(name = "uk_stores_user", columnNames = "user_id"))
 @Getter
 @Setter
 @NoArgsConstructor
