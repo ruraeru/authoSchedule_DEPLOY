@@ -1,12 +1,12 @@
 // 인원별 주간 보기: 직원(유동 근무)과 알바생(파트 근무)을 한 표에
 import { DndContext, PointerSensor, useSensor, useSensors, type DragEndEvent } from '@dnd-kit/core';
-import { Avatar, Badge, cx, ShiftBlock } from '../../components/ui';
+import { Avatar, Badge, ShiftBlock } from '../../components/ui';
 import { sortByPart, type StaffWeek, type Validation } from '../../lib/rules';
 import { hours } from '../../lib/time';
 import { useEditor } from '../../store/editor';
 import type { Schedule, Staff, Store } from '../../types';
 import type { DialogTarget } from './ShiftDialog';
-import { DayHeader, DraggableShift, DropCell, GRID_COLS, GroupHeader, OutCell } from './WeekGrid';
+import { DayHeader, DraggableShift, DropCell, gridCols, GroupHeader, OutCell } from './WeekGrid';
 
 interface Props {
   schedule: Schedule;
@@ -42,7 +42,7 @@ export default function PersonView({ schedule, staff, store, v, problems, dates,
     const w = v.weeks.get(dates.find(Boolean)!)?.get(p.id);
     const isFull = p.employmentType === 'FULL_TIME';
     return (
-      <div key={p.id} className={cx('grid border-b border-line', GRID_COLS)}>
+      <div key={p.id} className="grid border-b border-line" style={gridCols(dates)}>
         <div className="flex items-center gap-2.5 px-4 py-2">
           <Avatar name={p.name} id={p.id} />
           <div className="min-w-0">

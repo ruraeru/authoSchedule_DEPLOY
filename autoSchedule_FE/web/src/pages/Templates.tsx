@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { keys, useTemplates } from '../api/queries';
 import PageHeader from '../components/PageHeader';
@@ -46,7 +46,14 @@ export default function Templates() {
       />
       {(apply.error || remove.error) && <p className="mb-3 text-sm text-danger">{(apply.error ?? remove.error)!.message}</p>}
       <Card>
-        {data.length === 0 && <p className="p-8 text-center text-sm text-muted">저장된 템플릿이 없습니다.</p>}
+        {data.length === 0 && (
+          <div className="p-8 text-center">
+            <p className="text-sm text-muted">저장된 템플릿이 없습니다. 근무표 옆 패널의 '템플릿으로 저장'으로 한 주 패턴을 저장하면 다른 달에 그대로 적용할 수 있습니다.</p>
+            <Link to="/schedules" className="mt-4 inline-block">
+              <Button>근무표로 가기</Button>
+            </Link>
+          </div>
+        )}
         <ul className="divide-y divide-line">
           {data.map((t) => (
             <li key={t.id} className="flex items-center gap-2 px-6 py-4">

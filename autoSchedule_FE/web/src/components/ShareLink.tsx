@@ -41,6 +41,7 @@ export default function ShareLink({ code, storeName, title = '알바생 링크',
           새 링크
         </Button>
       </div>
+      <p className="text-micro text-muted">링크를 가진 사람은 구성원 이름을 볼 수 있습니다. 단체방 밖으로 퍼졌다면 '새 링크'로 바꾸세요.</p>
       {storeName === defaultStore.name && (
         <p className="text-caption text-muted">
           알바생에게 매장 이름이 "{storeName}"으로 보입니다.{' '}

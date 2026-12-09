@@ -21,14 +21,15 @@ import MonthView from './MonthView';
 import PartView from './PartView';
 import PersonView from './PersonView';
 import ShiftDialog, { type DialogTarget } from './ShiftDialog';
+import WeekListView from './WeekListView';
 
-type View = 'month' | 'part' | 'person' | 'day';
+type View = 'month' | 'part' | 'person' | 'week' | 'day';
 
 export default function ScheduleEditor() {
   const id = Number(useParams().id);
   const [params, setParams] = useSearchParams();
-  // 좁은 화면(하단 탭 레이아웃)에서는 주간 표가 가로로 넘치므로 일간 보기부터 연다
-  const view = (params.get('view') as View) || (window.matchMedia('(min-width: 1024px)').matches ? 'person' : 'day');
+  // 좁은 화면(하단 탭 레이아웃)에서는 주간 표가 가로로 넘치므로 주간 목록 보기부터 연다
+  const view = (params.get('view') as View) || (window.matchMedia('(min-width: 1024px)').matches ? 'person' : 'week');
   const qc = useQueryClient();
 
   const { data: store } = useStore();
@@ -42,8 +43,27 @@ export default function ScheduleEditor() {
   // 법정 최저임금은 근무표 달 기준(리포트)을 우선한다
   const v = useValidation(draft, staff, store, report?.minimumWage);
   const [dialog, setDialog] = useState<DialogTarget | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const exportRef = useRef<HTMLDivElement>(null);
+  const shareRef = useRef<HTMLDivElement>(null);
+  /** 저장할 이미지 파일 이름. 값이 있는 동안 화면 밖에 표를 그려서 찍는다 */
+  const [exportName, setExportName] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+
+  // 좁은 화면에서는 보이는 표가 잘리고 목록·일간 보기에는 표가 없어서, 고정 너비로 따로 그린 표를 찍는다
+  useEffect(() => {
+    if (!exportName || !exportRef.current) return;
+    toPng(exportRef.current, { backgroundColor: '#ffffff', pixelRatio: 2 })
+      .then(
+        (url) => {
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = exportName;
+          a.click();
+        },
+        () => setExportError('이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.'),
+      )
+      .finally(() => setExportName(null));
+  }, [exportName]);
 
   useEffect(() => {
     if (loaded) sync(loaded);
@@ -99,6 +119,12 @@ export default function ScheduleEditor() {
     },
     onSuccess: afterSave,
   });
+  // 확정하면 아래에 생기는 알바생 링크 카드로 데려간다
+  useEffect(() => {
+    if (confirm.isSuccess) shareRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [confirm.isSuccess]);
+  // 다른 달로 옮기면 "확정했습니다" 문구를 남기지 않는다
+  useEffect(() => confirm.reset(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const saveTemplate = useMutation({
     mutationFn: async () => {
       const name = window.prompt('템플릿 이름', `${monthLabel(draft!.periodStart)} 기본`);
@@ -160,19 +186,20 @@ export default function ScheduleEditor() {
   const shortDates = new Set(v.issues.filter((i) => i.ruleId === 'S-01').map((i) => i.date));
   const fullCount = staff.filter((s) => s.employmentType === 'FULL_TIME').length;
 
-  const exportPng = async () => {
-    if (!gridRef.current) return;
+  const weekLabel = `${wi + 1}주차 ${md(dates[0])}–${md(dates[dates.length - 1])}`;
+  const exportPng = () => {
     setExportError(null);
-    try {
-      const url = await toPng(gridRef.current, { backgroundColor: '#ffffff', pixelRatio: 2 });
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `근무표_${draft.periodStart}.png`;
-      a.click();
-    } catch {
-      setExportError('이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
-    }
+    setExportName(`근무표_${draft.periodStart.slice(0, 7)}${view === 'month' ? '' : `_${wi + 1}주차`}.png`);
   };
+  // 한 달·인원별은 보던 그대로, 목록·일간 보기에서는 파트별 주간 표를 그린다
+  const grid = (which: View) =>
+    which === 'month' ? (
+      <MonthView schedule={draft} staff={staff} store={store} short={shortDates} onDate={(d) => setView('day', d)} />
+    ) : which === 'person' ? (
+      <PersonView schedule={draft} staff={staff} store={store} v={v} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
+    ) : (
+      <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
+    );
   const errors = [save.error, confirm.error, saveTemplate.error, remove.error, regenerate.error].filter((e): e is Error => !!e);
   // 다른 기기·탭에서 먼저 저장해 버전이 어긋난 경우(409): 최신본을 불러올 수 있게 한다
   const conflict = [save.error, confirm.error].some((e) => e instanceof ApiError && e.status === 409);
@@ -220,6 +247,7 @@ export default function ScheduleEditor() {
                 { value: 'month', label: '한 달' },
                 { value: 'part', label: '파트별' },
                 { value: 'person', label: '인원별' },
+                { value: 'week', label: '주간' },
                 { value: 'day', label: '일간' },
               ]}
             />
@@ -232,7 +260,7 @@ export default function ScheduleEditor() {
               disabled={draft.status === 'CONFIRMED'}
               title="이미 넣은 근무는 두고, 직원 고정 근무와 알바생이 가능한 파트로 고른 칸을 전부 채웁니다. 필요 인원은 따지지 않습니다 (실행 취소 가능)"
             >
-              <span className="max-sm:hidden">고정 근무&nbsp;</span>채우기
+              <span className="max-sm:hidden">고정 근무</span>채우기
             </Button>
             <Button variant="ghost" size="sm" onClick={undo} disabled={!past.length} title="실행 취소 (⌘Z)" aria-label="실행 취소" className="w-8 px-0">
               <Icon name="undo" />
@@ -245,9 +273,9 @@ export default function ScheduleEditor() {
             </Button>
             <Button
               variant="primary"
-              onClick={() => confirm.mutate()}
+              onClick={() => window.confirm('확정하면 알바생 링크에서 이 근무표가 보입니다. 확정할까요?') && confirm.mutate()}
               disabled={!v.canConfirm || confirm.isPending || draft.status === 'CONFIRMED'}
-              title={v.canConfirm ? '' : '시간 미정을 먼저 해결하세요'}
+              title={v.canConfirm ? '확정하면 알바생 링크에서 이 근무표가 보입니다' : '시간 미정을 먼저 해결하세요'}
             >
               확정하기
             </Button>
@@ -281,18 +309,14 @@ export default function ScheduleEditor() {
           <div className="min-w-0">
           <DayView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} date={date} short={shortDates} onDate={(d) => setView('day', d)} onOpen={setDialog} />
           </div>
+        ) : view === 'week' ? (
+          <div className="min-w-0">
+            <WeekListView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} short={shortDates} onOpen={setDialog} />
+          </div>
         ) : (
           <div className="min-w-0">
             <Card className="overflow-x-auto">
-              <div ref={gridRef} className="bg-surface">
-                {view === 'month' ? (
-                  <MonthView schedule={draft} staff={staff} store={store} short={shortDates} onDate={(d) => setView('day', d)} />
-                ) : view === 'person' ? (
-                  <PersonView schedule={draft} staff={staff} store={store} v={v} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
-                ) : (
-                  <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
-                )}
-              </div>
+              <div className="bg-surface">{grid(view)}</div>
             </Card>
             <Legend />
           </div>
@@ -306,8 +330,8 @@ export default function ScheduleEditor() {
             actions={
               <div className="flex flex-col gap-2">
                 <div className="flex gap-2">
-                  <Button size="sm" className="flex-1" onClick={exportPng} disabled={view === 'day'} title={view === 'day' ? '주간·한 달 보기에서 저장할 수 있습니다' : undefined}>
-                    이미지 저장
+                  <Button size="sm" className="flex-1" onClick={exportPng} disabled={!!exportName} title={view === 'month' ? '한 달 근무표를 이미지로 저장합니다' : `${weekLabel} 근무표를 이미지로 저장합니다`}>
+                    {exportName ? '저장 중…' : '이미지 저장'}
                   </Button>
                   <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate()} disabled={saveTemplate.isPending}>
                     템플릿으로 저장
@@ -341,6 +365,17 @@ export default function ScheduleEditor() {
           />
       </div>
 
+      {exportName && (
+        <div aria-hidden {...{ inert: '' }} className="pointer-events-none fixed top-0 left-[-10000px]">
+          <div ref={exportRef} className="w-[1100px] bg-surface">
+            <p className="px-4 py-3 text-sm font-bold">
+              {store.name} · {monthLabel(draft.periodStart)}
+              {view !== 'month' && ` ${weekLabel}`}
+            </p>
+            {grid(view)}
+          </div>
+        </div>
+      )}
       {dialog && <ShiftDialog target={dialog} staff={staff} store={store} onClose={() => setDialog(null)} />}
       {blocker.state === 'blocked' && (
         <Modal
@@ -375,9 +410,9 @@ export default function ScheduleEditor() {
         </div>
       )}
       {draft.status === 'CONFIRMED' && (
-        <div className="mt-3 space-y-3">
+        <div ref={shareRef} className="mt-3 space-y-3">
           <p className="text-sm text-muted">
-            확정된 근무표입니다. 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
+            {confirm.isSuccess ? '확정했습니다. 이제 알바생 링크에서 이 근무표가 보입니다.' : '확정된 근무표입니다.'} 수정 후 저장하면 변경 내역이 반영됩니다. <Link to="/schedules" className="underline underline-offset-2">목록으로</Link>
           </p>
           <ShareLink code={store.shareCode} storeName={store.name} title="알바생에게 공유" />
         </div>

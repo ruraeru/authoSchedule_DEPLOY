@@ -95,9 +95,31 @@ public class TemplateService {
         Store store = storeRepository.findWithLockByUserId(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         Template template = ownedTemplate(store, templateId);
-        Body body = readBody(template);
-        YearMonth month = YearMonth.from(req.getPeriodStart());
+        return createMonth(store, YearMonth.from(req.getPeriodStart()), readBody(template),
+                "템플릿 \"" + template.getName() + "\"을 적용했습니다.");
+    }
 
+    /**
+     * 지난달 근무표 복사: 대상 달의 바로 앞 달 근무표(확정본 우선)에서 첫 번째 온전한 주(월~일)를
+     * 템플릿 저장과 같은 규칙으로 뽑아 대상 달에 반복한다. 템플릿을 따로 저장하지 않는다.
+     */
+    @Transactional
+    public ScheduleDto.Response copyPreviousMonth(Long userId, TemplateDto.ApplyRequest req) {
+        Store store = storeRepository.findWithLockByUserId(userId)
+                .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
+        YearMonth month = YearMonth.from(req.getPeriodStart());
+        YearMonth prev = month.minusMonths(1);
+        Schedule source = scheduleRepository
+                .findFirstByStoreIdAndTargetYearMonthOrderByStatusAscIdDesc(store.getId(), prev.toString())
+                .orElseThrow(() -> ApiException.notFound("지난달(" + prev + ") 근무표가 없습니다."));
+        Body body = toBody(source.getShifts(), firstFullWeek(prev));
+        if (body.shifts().isEmpty() && body.leaves().isEmpty()) {
+            throw ApiException.badRequest("지난달 첫 주(월~일)에 근무가 없어 복사할 수 없습니다.");
+        }
+        return createMonth(store, month, body, "지난달(" + prev + ") 근무표의 첫 주를 복사했습니다.");
+    }
+
+    private ScheduleDto.Response createMonth(Store store, YearMonth month, Body body, String commentHead) {
         scheduleRepository.deleteAll(scheduleRepository.findByStoreIdAndTargetYearMonthAndStatus(
                 store.getId(), month.toString(), Schedule.Status.DRAFT));
         scheduleRepository.flush();
@@ -114,7 +136,7 @@ public class TemplateService {
         Outcome outcome = insert(store, schedule, monthPlacements(month, body));
         reportService.refresh(store, schedule);
 
-        StringBuilder comment = new StringBuilder("템플릿 \"" + template.getName() + "\"을 적용했습니다.");
+        StringBuilder comment = new StringBuilder(commentHead);
         outcome.warnings().forEach(w -> comment.append(' ').append(w));
         schedule.setAiComment(comment.toString());
         return reportService.toResponse(store, scheduleRepository.save(schedule));

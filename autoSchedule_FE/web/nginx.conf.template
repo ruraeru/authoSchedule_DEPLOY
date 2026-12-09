@@ -14,6 +14,13 @@ server {
     root /usr/share/nginx/html;
     client_max_body_size 1m;
 
+    # 홈 화면에 추가용 manifest. nginx 기본 mime.types 에 .webmanifest 가 없다.
+    # server 에 types 를 쓰면 http 의 것을 물려받지 않으므로 기본 목록도 다시 불러온다
+    include /etc/nginx/mime.types;
+    types {
+        application/manifest+json webmanifest;
+    }
+
     # 보안 헤더. nginx 는 location 에 add_header 가 하나라도 있으면 server 의 add_header 를 물려주지 않으므로
     # /assets/ 와 / 에 같은 줄을 다시 적는다(바꿀 때 세 곳을 같이 고친다).
     # CSP: index.html 이 Google Fonts(CSS 는 googleapis, 글꼴 파일은 gstatic)를 불러온다. React 인라인 style 속성 때문에 style-src 에 'unsafe-inline'.

@@ -41,4 +41,11 @@ public class TemplateController {
                                       @Valid @RequestBody TemplateDto.ApplyRequest request) {
         return templateService.applyToMonth(userId, id, request);
     }
+
+    /** 지난달 근무표의 첫 주를 periodStart 의 달에 반복한다 (템플릿 저장 없이 적용) */
+    @PostMapping("/copy-previous-month")
+    public ScheduleDto.Response copyPreviousMonth(@AuthenticationPrincipal Long userId,
+                                                  @Valid @RequestBody TemplateDto.ApplyRequest request) {
+        return templateService.copyPreviousMonth(userId, request);
+    }
 }

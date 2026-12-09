@@ -141,6 +141,8 @@ function Home({ code, sess, onExpired }: { code: string; sess: PortalSession; on
       ) : (
         <All data={schedules.data} staffId={sess.staffId} />
       )}
+      {/* 이미 홈 화면에서 연 경우(standalone)에는 숨긴다 */}
+      <p className="text-center text-micro text-muted [@media(display-mode:standalone)]:hidden">브라우저 메뉴에서 '홈 화면에 추가'를 누르면 앱처럼 열 수 있습니다.</p>
     </div>
   );
 }
