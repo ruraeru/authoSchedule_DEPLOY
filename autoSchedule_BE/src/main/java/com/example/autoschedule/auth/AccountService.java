@@ -2,6 +2,7 @@ package com.example.autoschedule.auth;
 
 import com.example.autoschedule.entity.User;
 import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.repository.CoverRequestRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.TemplateRepository;
@@ -42,6 +43,7 @@ public class AccountService {
     private final ScheduleRepository scheduleRepository;
     private final TemplateRepository templateRepository;
     private final WorkerRepository workerRepository;
+    private final CoverRequestRepository coverRequestRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
     private final ObjectProvider<JavaMailSender> mailSender;
@@ -52,7 +54,8 @@ public class AccountService {
     public AccountService(UserRepository userRepository, RefreshTokenRepository refreshTokenRepository,
                           PasswordResetTokenRepository resetTokenRepository, StoreRepository storeRepository,
                           ScheduleRepository scheduleRepository, TemplateRepository templateRepository,
-                          WorkerRepository workerRepository, PasswordEncoder passwordEncoder, LoginThrottle throttle,
+                          WorkerRepository workerRepository, CoverRequestRepository coverRequestRepository,
+                          PasswordEncoder passwordEncoder, LoginThrottle throttle,
                           ObjectProvider<JavaMailSender> mailSender,
                           @Value("${spring.mail.host:}") String mailHost,
                           @Value("${app.mail.from:}") String mailFrom,
@@ -65,6 +68,7 @@ public class AccountService {
         this.scheduleRepository = scheduleRepository;
         this.templateRepository = templateRepository;
         this.workerRepository = workerRepository;
+        this.coverRequestRepository = coverRequestRepository;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
         this.mailSender = mailSender;
@@ -87,6 +91,7 @@ public class AccountService {
         User user = verified(userId, password);
         storeRepository.findByUserId(userId).ifPresent(store -> {
             // FK 순서: 근무(파트·구성원 참조) → 근무표·템플릿 → 구성원(가능 파트 참조) → 매장(파트)
+            coverRequestRepository.deleteByStoreId(store.getId()); // FK 는 없지만 사유 글이 남지 않게 지운다
             scheduleRepository.deleteAll(scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()));
             templateRepository.deleteAll(templateRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()));
             scheduleRepository.flush();

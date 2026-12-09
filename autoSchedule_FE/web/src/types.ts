@@ -174,3 +174,19 @@ export interface ScheduleReport {
   };
   warnings: string[];
 }
+
+/** 사장님이 처리할 대타 요청 한 건 */
+export interface CoverRequest {
+  id: number;
+  staffId: number;
+  staffName: string;
+  date: string;
+  start: string;
+  end: string;
+  /** 예: "1/5(화) 오픈 08:00–12:00" */
+  summary: string;
+  reason: string | null;
+  createdAt: string;
+  /** 요청한 사람을 뺀 재직자. blocked 가 있으면 넘겨받을 수 없고 그 이유다 */
+  candidates: { id: number; name: string; blocked: string | null }[];
+}

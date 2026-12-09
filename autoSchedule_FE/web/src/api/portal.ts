@@ -24,6 +24,20 @@ export interface PortalSchedules {
   months: { id: number; yearMonth: string; shifts: Shift[] }[];
   /** 확정 뒤 바뀐 내 근무(최근 14일, 최신 먼저). 옛 백엔드에는 없다 */
   changes?: PortalChange[];
+  /** 내 대타 요청(열린 것 전부 + 최근 14일 안에 처리된 것). 옛 백엔드에는 없다 */
+  coverRequests?: PortalCover[];
+}
+export interface PortalCover {
+  id: number;
+  /** 열린 요청일 때만 있다 */
+  shiftId: string | null;
+  date: string;
+  /** 예: "1/5(화) 오픈 08:00–12:00" */
+  summary: string;
+  reason: string | null;
+  /** CLOSED: 근무가 바뀌거나 날짜가 지나 닫힘 */
+  status: 'OPEN' | 'APPROVED' | 'DECLINED' | 'CLOSED';
+  createdAt: string;
 }
 export interface PortalChange {
   changedAt: string;
@@ -55,7 +69,7 @@ async function call<T>(code: string, method: string, path: string, body?: unknow
     body: body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) throw await failure(res);
-  return res.json();
+  return res.status === 204 ? (undefined as T) : res.json();
 }
 
 export const portal = {
@@ -64,4 +78,7 @@ export const portal = {
   me: (code: string) => call<PortalMe>(code, 'GET', '/me'),
   submit: (code: string, body: Pick<Staff, 'availableParts' | 'daysOff'>) => call<PortalMe>(code, 'PUT', '/me/availability', body),
   schedules: (code: string) => call<PortalSchedules>(code, 'GET', '/schedules'),
+  /** 내 근무 하나를 빼 달라고 사장님께 요청한다 */
+  requestCover: (code: string, shiftId: string, reason: string) => call<PortalCover>(code, 'POST', '/cover-requests', { shiftId, reason }),
+  cancelCover: (code: string, id: number) => call<void>(code, 'DELETE', `/cover-requests/${id}`),
 };

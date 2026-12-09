@@ -2,6 +2,7 @@ package com.example.autoschedule.service;
 
 import com.example.autoschedule.auth.LoginThrottle;
 import com.example.autoschedule.auth.jwt.JwtProvider;
+import com.example.autoschedule.dto.CoverRequestDto;
 import com.example.autoschedule.dto.ScheduleDto;
 import com.example.autoschedule.dto.WorkerPortalDto;
 import com.example.autoschedule.entity.Schedule;
@@ -24,7 +25,7 @@ import java.util.List;
 
 /**
  * 알바생 링크: 계정 없이 매장 코드 + 이름 + 4자리 PIN 으로 들어온다.
- * 할 수 있는 일은 본인 가능 시간·휴무 요청 내기와 확정된 근무표 보기뿐이다.
+ * 할 수 있는 일은 본인 가능 시간·휴무 요청 내기, 확정된 근무표 보기, 본인 근무의 대타 요청뿐이다.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,6 +42,7 @@ public class WorkerPortalService {
     private final WorkerRepository workerRepository;
     private final ScheduleRepository scheduleRepository;
     private final ScheduleChangeRepository changeRepository;
+    private final CoverRequestService coverRequests;
     private final StaffService staffService;
     private final StoreService storeService;
     private final PasswordEncoder passwordEncoder;
@@ -88,7 +90,8 @@ public class WorkerPortalService {
                 storeService.partItems(worker.getStore()));
     }
 
-    /** 확정본만 보여준다. 작성 중인 표는 사장님만 본다. */
+    /** 확정본만 보여준다. 작성 중인 표는 사장님만 본다. 읽으면서 근무가 달라진 대타 요청을 닫으므로 읽기 전용이 아니다. */
+    @Transactional
     public WorkerPortalDto.Schedules schedules(String code, String token) {
         Worker worker = worker(code, token);
         Store store = worker.getStore();
@@ -103,7 +106,19 @@ public class WorkerPortalService {
                 .findTop30ByWorkerIdAndChangedAtAfterOrderByChangedAtDescIdDesc(worker.getId(), LocalDateTime.now().minusDays(CHANGE_DAYS))
                 .stream().map(c -> new WorkerPortalDto.Change(c.getChangedAt().toString(), c.getKind(),
                         c.getWorkDate().toString(), c.getSummary())).toList();
-        return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months, changes);
+        return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months, changes,
+                coverRequests.mine(worker));
+    }
+
+    /** 대타 요청: 본인 근무에만 낼 수 있다(CoverRequestService 가 확인). */
+    @Transactional
+    public CoverRequestDto.Mine requestCover(String code, String token, CoverRequestDto.CreateRequest request) {
+        return coverRequests.create(worker(code, token), request);
+    }
+
+    @Transactional
+    public void cancelCover(String code, String token, Long id) {
+        coverRequests.cancel(worker(code, token), id);
     }
 
     // ---- 내부 ----

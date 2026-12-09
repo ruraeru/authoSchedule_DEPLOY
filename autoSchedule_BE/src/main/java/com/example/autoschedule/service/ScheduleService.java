@@ -233,7 +233,7 @@ public class ScheduleService {
     }
 
     /** "1/5(화) 오픈 08:00–12:00" */
-    private static String describe(Shift s) {
+    static String describe(Shift s) {
         LocalDate d = s.getWorkDate();
         return d.getMonthValue() + "/" + d.getDayOfMonth()
                 + "(" + d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ") " + slot(s);
@@ -243,6 +243,53 @@ public class ScheduleService {
     private static String slot(Shift s) {
         return (s.getPart() == null ? "" : s.getPart().getName() + " ")
                 + TimeText.format(s.getStartTime()) + "–" + TimeText.formatEnd(s.getStartTime(), s.getEndTime());
+    }
+
+    // ---------------------------------------------------------------- 대타: 확정본의 근무 하나를 다른 사람에게 넘기기
+
+    /**
+     * 확정본의 근무 하나를 to 에게 넘긴다(대타 승인). 에디터 저장과 같은 정규화·검증을 거치고,
+     * 같은 비교({@link #changes})로 넘긴 사람은 REMOVED, 받은 사람은 ADDED 를 남긴다. version 도 저장 때처럼 오른다.
+     */
+    @Transactional
+    public void reassign(Schedule schedule, Shift target, Worker to) {
+        Shift candidate = reassigned(schedule, target, to);
+        List<Shift> after = new ArrayList<>(schedule.getShifts());
+        after.remove(target);
+        after.add(candidate);
+        schedule.getChanges().addAll(changes(schedule, schedule.getShifts(), after, LocalDateTime.now()));
+        copyInto(target, candidate);
+        touch(schedule);
+    }
+
+    /** to 가 이 근무를 넘겨받을 수 없으면 그 이유(검증 메시지), 받을 수 있으면 null. */
+    public String reassignBlocker(Schedule schedule, Shift target, Worker to) {
+        try {
+            reassigned(schedule, target, to);
+            return null;
+        } catch (ApiException e) {
+            return e.getMessage();
+        }
+    }
+
+    /** 넘긴 뒤의 근무(비영속). 휴무 요청일이거나 받는 사람의 다른 근무와 규칙이 어긋나면 던진다. 직원이 받으면 파트 없는 근무가 된다. */
+    private static Shift reassigned(Schedule schedule, Shift target, Worker to) {
+        ShiftBody body = ShiftBody.from(target);
+        body.setStaffId(to.getId());
+        if (to.isFullTime()) body.setPartId(null);
+        Shift candidate = normalize(body, to, to.isFullTime() ? null : target.getPart());
+        // normalize 는 파트의 지금 시각으로 맞춘다. 확정 뒤 파트 시각이 바뀌었으면 사장님이 승인한 것과 다른 근무가 된다
+        if (!candidate.getStartTime().equals(target.getStartTime()) || !candidate.getEndTime().equals(target.getEndTime())) {
+            throw ApiException.conflict("이 파트의 시간이 근무표를 확정한 뒤 바뀌었습니다. 근무표에서 직접 고쳐 주세요.");
+        }
+        requireNotDayOff(to, candidate.getWorkDate());
+        // 받는 사람의 근무만 본다: 다른 사람의 기존 문제 때문에 막히지 않게
+        List<WorkBlock> blocks = schedule.getShifts().stream()
+                .filter(s -> s != target && s.getWorker().getId().equals(to.getId()))
+                .map(WorkBlock::of).collect(Collectors.toCollection(ArrayList::new));
+        blocks.add(WorkBlock.of(candidate));
+        ShiftValidator.validate(blocks);
+        return candidate;
     }
 
     // ---------------------------------------------------------------- 개별 근무 블록
