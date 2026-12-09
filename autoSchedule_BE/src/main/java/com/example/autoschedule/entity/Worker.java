@@ -6,6 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -60,6 +61,14 @@ public class Worker {
     /** 알바생용 희망 최대 주간 시간 */
     @Column(name = "max_weekly_hours")
     private Integer maxWeeklyHours;
+
+    /** 알바생 링크에서 쓰는 4자리 PIN 의 BCrypt 해시. null 이면 아직 정하지 않았다(처음 들어올 때 정한다). */
+    @Column(name = "pin_hash", length = 72)
+    private String pinHash;
+
+    /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각. null 은 미제출 */
+    @Column(name = "availability_submitted_at")
+    private LocalDateTime availabilitySubmittedAt;
 
     @OneToMany(mappedBy = "worker", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<WorkerAvailability> availability = new ArrayList<>();

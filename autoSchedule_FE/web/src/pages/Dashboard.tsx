@@ -46,6 +46,7 @@ export default function Dashboard() {
   const t = current.totals;
   const violations = v.issues.filter((i) => i.severity === 'error').length;
   // 필요 인원에 못 미치는 날 수(S-01은 시간대마다 따로 나오므로 날짜로 묶는다)
+  const notSubmitted = staff.filter((s) => s.employmentType === 'PART_TIME' && !s.availabilitySubmittedAt).length;
   const shortDays = new Set(v.issues.filter((i) => i.ruleId === 'S-01').map((i) => i.date)).size;
 
   return (
@@ -57,6 +58,11 @@ export default function Dashboard() {
           <>
             {violations > 0 && <Badge tone="danger">규칙 위반 {violations}건</Badge>}
             {shortDays > 0 && <Badge tone="warning">인원 부족 {shortDays}일</Badge>}
+            {notSubmitted > 0 && (
+              <Link to="/staff">
+                <Badge>가능 시간 미제출 {notSubmitted}명</Badge>
+              </Link>
+            )}
           </>
         }
         actions={

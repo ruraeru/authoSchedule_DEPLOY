@@ -1,0 +1,58 @@
+// 알바생 링크(/s/{코드}) API. 사장님 로그인(쿠키)과 따로, 알바생 토큰을 이 기기에 저장해 헤더로 보낸다.
+import type { Part, Shift, Staff } from '../types';
+import { failure, netFetch } from './errors';
+
+export interface PortalName {
+  id: number;
+  name: string;
+  hasPin: boolean;
+}
+export interface PortalSession {
+  token: string;
+  staffId: number;
+  name: string;
+}
+export interface PortalMe {
+  storeName: string;
+  staff: Staff;
+  parts: Part[];
+}
+export interface PortalSchedules {
+  staff: PortalName[];
+  parts: Part[];
+  /** 확정된 근무표만, 최신 달부터 */
+  months: { id: number; yearMonth: string; shifts: Shift[] }[];
+}
+
+const key = (code: string) => `worker:${code}`;
+
+export const session = {
+  get(code: string): PortalSession | null {
+    try {
+      return JSON.parse(localStorage.getItem(key(code)) ?? 'null');
+    } catch {
+      return null;
+    }
+  },
+  set: (code: string, s: PortalSession) => localStorage.setItem(key(code), JSON.stringify(s)),
+  clear: (code: string) => localStorage.removeItem(key(code)),
+};
+
+async function call<T>(code: string, method: string, path: string, body?: unknown): Promise<T> {
+  const token = session.get(code)?.token;
+  const res = await netFetch(`/api/public/s/${encodeURIComponent(code)}${path}`, {
+    method,
+    headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) throw await failure(res);
+  return res.json();
+}
+
+export const portal = {
+  entry: (code: string) => call<{ storeName: string; staff: PortalName[] }>(code, 'GET', ''),
+  login: (code: string, staffId: number, pin: string) => call<PortalSession>(code, 'POST', '/login', { staffId, pin }),
+  me: (code: string) => call<PortalMe>(code, 'GET', '/me'),
+  submit: (code: string, body: Pick<Staff, 'availableParts' | 'daysOff'>) => call<PortalMe>(code, 'PUT', '/me/availability', body),
+  schedules: (code: string) => call<PortalSchedules>(code, 'GET', '/schedules'),
+};

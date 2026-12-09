@@ -37,6 +37,13 @@ public class StaffController {
         return staffService.update(userId, id, request);
     }
 
+    /** 알바생이 PIN 을 잊었을 때: 지우면 링크에서 다시 정한다. */
+    @DeleteMapping("/{id}/pin")
+    public ResponseEntity<Void> resetPin(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        staffService.resetPin(userId, id);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         staffService.delete(userId, id);

@@ -41,11 +41,14 @@ export const api = {
   // 파트는 어디서나 시작 시각 순으로 쓴다
   getStore: (): Promise<Store> => http<Store>('GET', '/stores/me').then((s) => ({ ...s, parts: sortParts(s.parts) })),
   updateStore: (s: Store): Promise<Store> => http('PUT', '/stores/me', s),
+  /** 알바생 링크를 새로 만든다. 예전 링크는 끊긴다 */
+  rotateShareCode: (): Promise<Store> => http('POST', '/stores/me/share-code'),
 
   listStaff: (): Promise<Staff[]> => http('GET', '/staff'),
   saveStaff: (s: Staff): Promise<Staff> =>
     s.id ? http('PUT', `/staff/${s.id}`, s) : http('POST', '/staff', s),
   deleteStaff: (id: number): Promise<null> => http('DELETE', `/staff/${id}`),
+  resetPin: (id: number): Promise<null> => http('DELETE', `/staff/${id}/pin`),
 
   listSchedules: (): Promise<Schedule[]> => http('GET', '/schedules'),
   getSchedule: (id: number): Promise<Schedule> => http('GET', `/schedules/${id}`),

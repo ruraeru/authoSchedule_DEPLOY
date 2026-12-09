@@ -1,0 +1,325 @@
+// 알바생 화면: 가입 없이 매장 링크 → 이름 → PIN. 휴대폰 한 손 사용을 기준으로 한 세로 한 줄 구성
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
+import { ApiError } from '../api/errors';
+import { portal, session, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
+import Icon from '../components/Icon';
+import { Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
+import { sortShifts } from '../lib/rules';
+import { datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, ymd } from '../lib/time';
+
+type Tab = 'mine' | 'all' | 'avail';
+
+export default function Portal() {
+  const { code = '' } = useParams();
+  const [sess, setSess] = useState(() => session.get(code));
+  const entry = useQuery({ queryKey: ['portal', code], queryFn: () => portal.entry(code), retry: false });
+  const leave = () => {
+    session.clear(code);
+    setSess(null);
+  };
+
+  return (
+    <div className="mx-auto min-h-dvh max-w-md px-4 pb-10">
+      <header className="flex items-center justify-between gap-3 py-4">
+        <h1 className="truncate text-lg font-bold">{entry.data?.storeName ?? '근무표'}</h1>
+        {sess && (
+          <button onClick={leave} className="shrink-0 text-caption text-muted underline underline-offset-2">
+            {sess.name} · 나가기
+          </button>
+        )}
+      </header>
+      {!entry.data ? (
+        <QueryState queries={[entry]} />
+      ) : sess ? (
+        <Home code={code} sess={sess} onExpired={leave} />
+      ) : (
+        <Enter code={code} staff={entry.data.staff} onDone={setSess} />
+      )}
+    </div>
+  );
+}
+
+function Enter({ code, staff, onDone }: { code: string; staff: PortalName[]; onDone: (s: PortalSession) => void }) {
+  const [who, setWho] = useState<PortalName | null>(null);
+  const [pin, setPin] = useState('');
+  const login = useMutation({
+    mutationFn: () => portal.login(code, who!.id, pin),
+    onSuccess: (s) => {
+      session.set(code, s);
+      onDone(s);
+    },
+    onError: () => setPin(''),
+  });
+
+  if (!staff.length) return <Card className="p-6 text-sm text-muted">등록된 구성원이 없습니다. 사장님께 문의해 주세요.</Card>;
+  if (!who)
+    return (
+      <div>
+        <p className="mb-3 text-sm text-muted">본인 이름을 눌러 주세요.</p>
+        <ul className="space-y-2">
+          {staff.map((s) => (
+            <li key={s.id}>
+              <button onClick={() => setWho(s)} className="flex h-14 w-full items-center justify-between rounded-control border border-line-strong bg-surface px-4 text-left font-medium hover:bg-bg">
+                {s.name}
+                <Icon name="chevron-right" className="text-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        login.mutate();
+      }}
+    >
+      <p className="text-sm">
+        <b>{who.name}</b>님, {who.hasPin ? 'PIN 4자리를 입력해 주세요.' : '처음 오셨네요. 앞으로 쓸 PIN 4자리를 정해 주세요.'}
+      </p>
+      <input
+        autoFocus
+        type="password"
+        inputMode="numeric"
+        autoComplete="off"
+        pattern="\d{4}"
+        maxLength={4}
+        aria-label="PIN 4자리"
+        className={cx(inputClass, 'h-14 text-center text-2xl tracking-[0.5em]')}
+        value={pin}
+        onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+      />
+      {login.error && (
+        <p role="alert" className="text-sm text-danger">
+          {login.error.message}
+        </p>
+      )}
+      <Button type="submit" variant="primary" className="w-full" disabled={pin.length !== 4 || login.isPending}>
+        {who.hasPin ? '들어가기' : 'PIN 정하고 들어가기'}
+      </Button>
+      <button type="button" onClick={() => setWho(null)} className="block w-full text-center text-caption text-muted underline underline-offset-2">
+        다른 이름 고르기
+      </button>
+      {who.hasPin && <p className="text-center text-micro text-muted">PIN을 잊었으면 사장님께 초기화를 부탁하세요.</p>}
+    </form>
+  );
+}
+
+function Home({ code, sess, onExpired }: { code: string; sess: PortalSession; onExpired: () => void }) {
+  const [tab, setTab] = useState<Tab>('mine');
+  const schedules = useQuery({ queryKey: ['portal', code, 'schedules'], queryFn: () => portal.schedules(code), retry: false });
+  const me = useQuery({ queryKey: ['portal', code, 'me'], queryFn: () => portal.me(code), retry: false });
+  // PIN 초기화·링크 교체로 토큰이 끊기면 이름 고르기로 돌아간다
+  const expired = [schedules.error, me.error].some((e) => e instanceof ApiError && e.status === 401);
+  useEffect(() => {
+    if (expired) onExpired();
+  }, [expired, onExpired]);
+
+  return (
+    <div className="space-y-4">
+      <Segmented<Tab>
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: 'mine', label: '내 근무' },
+          { value: 'all', label: '전체 근무표' },
+          { value: 'avail', label: '가능 시간' },
+        ]}
+      />
+      {tab === 'avail' ? (
+        me.data ? <Availability code={code} me={me.data} /> : <QueryState queries={[me]} />
+      ) : !schedules.data ? (
+        <QueryState queries={[schedules]} />
+      ) : !schedules.data.months.length ? (
+        <Card className="p-6 text-sm text-muted">확정된 근무표가 아직 없습니다. 사장님이 확정하면 여기에 나옵니다.</Card>
+      ) : tab === 'mine' ? (
+        <Mine data={schedules.data} staffId={sess.staffId} />
+      ) : (
+        <All data={schedules.data} staffId={sess.staffId} />
+      )}
+    </div>
+  );
+}
+
+const partName = (data: PortalSchedules, id: string | null) => data.parts.find((p) => p.id === id)?.name ?? '근무';
+
+function Row({ left, right, strong }: { left: ReactNode; right: ReactNode; strong?: boolean }) {
+  return (
+    <li className={cx('flex items-baseline justify-between gap-3 px-4 py-3 text-sm', strong && 'font-medium')}>
+      <span>{left}</span>
+      <span className="tabular-nums text-muted">{right}</span>
+    </li>
+  );
+}
+
+function Mine({ data, staffId }: { data: PortalSchedules; staffId: number }) {
+  const today = ymd(new Date());
+  const mine = sortShifts(data.months.flatMap((m) => m.shifts).filter((s) => s.staffId === staffId && s.date >= today));
+  if (!mine.length) return <Card className="p-6 text-sm text-muted">오늘 이후로 잡힌 근무가 없습니다.</Card>;
+  return (
+    <Card>
+      <ul className="divide-y divide-line">
+        {mine.map((s) => (
+          <Row key={s.id} strong left={`${dayLabel(s.date)}${s.date === today ? ' (오늘)' : ''}`} right={`${partName(data, s.partId)} ${s.start}–${s.end}`} />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
+function All({ data, staffId }: { data: PortalSchedules; staffId: number }) {
+  const today = ymd(new Date());
+  const [ym, setYm] = useState(() => (data.months.find((m) => m.yearMonth === today.slice(0, 7)) ?? data.months[0]).yearMonth);
+  const month = data.months.find((m) => m.yearMonth === ym) ?? data.months[0];
+  const all = datesBetween(`${month.yearMonth}-01`, monthEnd(`${month.yearMonth}-01`));
+  // 이번 달은 오늘부터 보여준다
+  const dates = all.some((d) => d >= today) ? all.filter((d) => d >= today) : all;
+  const name = (id: number) => data.staff.find((s) => s.id === id)?.name ?? '?';
+  return (
+    <div className="space-y-3">
+      {data.months.length > 1 && (
+        <Segmented value={month.yearMonth} onChange={setYm} options={data.months.map((m) => ({ value: m.yearMonth, label: monthLabel(`${m.yearMonth}-01`) }))} />
+      )}
+      {dates.map((d) => {
+        const shifts = sortShifts(month.shifts.filter((s) => s.date === d));
+        return (
+          <Card key={d}>
+            <div className="border-b border-line px-4 py-2 text-caption font-medium">
+              {dayLabel(d)}
+              {d === today && ' (오늘)'}
+            </div>
+            {shifts.length ? (
+              <ul className="divide-y divide-line">
+                {shifts.map((s) => (
+                  <Row key={s.id} strong={s.staffId === staffId} left={`${name(s.staffId)}${s.staffId === staffId ? ' (나)' : ''}`} right={`${partName(data, s.partId)} ${s.start}–${s.end}`} />
+                ))}
+              </ul>
+            ) : (
+              <p className="px-4 py-3 text-sm text-muted">근무 없음</p>
+            )}
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+function Availability({ code, me }: { code: string; me: PortalMe }) {
+  const qc = useQueryClient();
+  const today = ymd(new Date());
+  const fullTime = me.staff.employmentType === 'FULL_TIME';
+  const [parts, setParts] = useState(() => Array.from({ length: 7 }, (_, d) => me.staff.availableParts[d] ?? []));
+  const [daysOff, setDaysOff] = useState(() => (me.staff.daysOff ?? []).filter((d) => d >= today));
+  const [newOff, setNewOff] = useState('');
+  const submit = useMutation({
+    mutationFn: () => portal.submit(code, { availableParts: parts, daysOff }),
+    onSuccess: (next) => qc.setQueryData(['portal', code, 'me'], next),
+  });
+  const toggle = (d: number, id: string) => {
+    submit.reset();
+    setParts((rows) => rows.map((row, i) => (i !== d ? row : row.includes(id) ? row.filter((x) => x !== id) : [...row, id])));
+  };
+  const addOff = () => {
+    if (!newOff) return;
+    submit.reset();
+    setDaysOff((list) => [...new Set([...list, newOff])].sort());
+    setNewOff('');
+  };
+  const submitted = me.staff.availabilitySubmittedAt;
+
+  return (
+    <div className="space-y-5">
+      {fullTime ? (
+        <Card className="p-4 text-sm text-muted">근무 요일과 시간은 사장님이 정해 둔 고정 근무를 따릅니다. 쉬어야 하는 날만 아래에 적어 주세요.</Card>
+      ) : !me.parts.length ? (
+        <Card className="p-4 text-sm text-muted">매장에 근무 파트가 아직 없습니다.</Card>
+      ) : (
+        <section>
+          <h2 className="mb-1 text-sm font-bold">일할 수 있는 요일·파트</h2>
+          <p className="mb-3 text-caption text-muted">가능한 칸을 모두 눌러 주세요. 고른 칸 안에서 필요한 만큼만 배치됩니다.</p>
+          <div className="grid items-center gap-1" style={{ gridTemplateColumns: 'minmax(64px, max-content) repeat(7, minmax(0, 1fr))' }}>
+            <span />
+            {DAY_LABELS.map((d) => (
+              <span key={d} className="text-center text-xs text-muted">
+                {d}
+              </span>
+            ))}
+            {me.parts.map((p) => (
+              <div key={p.id} className="contents">
+                <span className="pr-2 text-xs leading-tight">
+                  <span className="font-medium">{p.name}</span>
+                  <br />
+                  <span className="text-micro text-muted">
+                    {p.start}–{p.end}
+                  </span>
+                </span>
+                {DAY_LABELS.map((d, di) => {
+                  const on = parts[di].includes(p.id);
+                  return (
+                    <button
+                      key={d}
+                      type="button"
+                      onClick={() => toggle(di, p.id)}
+                      aria-label={`${d} ${p.name}`}
+                      aria-pressed={on}
+                      className={cx('grid h-11 place-items-center rounded-md', on ? 'bg-ink text-white' : 'bg-brand-subtle text-muted')}
+                    >
+                      {on && <Icon name="check" size={16} />}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section>
+        <h2 className="mb-1 text-sm font-bold">쉬어야 하는 날</h2>
+        <p className="mb-3 text-caption text-muted">이 날짜에는 근무를 배치하지 않습니다.</p>
+        <div className="flex items-center gap-2">
+          <input type="date" min={today} aria-label="쉬는 날짜" className={cx(inputBase, 'flex-1')} value={newOff} onChange={(e) => setNewOff(e.target.value)} />
+          <Button type="button" onClick={addOff} disabled={!newOff || newOff < today}>
+            추가
+          </Button>
+        </div>
+        {daysOff.length > 0 && (
+          <ul className="mt-3 flex flex-wrap gap-1.5">
+            {daysOff.map((d) => (
+              <li key={d} className="flex items-center gap-1 rounded-control bg-brand-subtle py-1.5 pl-3 pr-2 text-caption tabular-nums">
+                {dayLabel(d)}
+                <button
+                  type="button"
+                  onClick={() => {
+                    submit.reset();
+                    setDaysOff((list) => list.filter((x) => x !== d));
+                  }}
+                  className="grid size-6 place-items-center text-muted"
+                  aria-label={`${d} 삭제`}
+                >
+                  <Icon name="x" size={14} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {submit.error && (
+        <p role="alert" className="text-sm text-danger">
+          {submit.error.message}
+        </p>
+      )}
+      <Button variant="primary" className="w-full" onClick={() => submit.mutate()} disabled={submit.isPending}>
+        {submit.isPending ? '보내는 중…' : submitted ? '다시 제출' : '제출'}
+      </Button>
+      <p role="status" className="text-center text-caption text-muted">
+        {submit.isSuccess ? '제출했습니다. 사장님 화면에 바로 반영됩니다.' : submitted ? `마지막 제출 ${submitted.slice(0, 16).replace('T', ' ')}` : '아직 제출하지 않았습니다.'}
+      </p>
+    </div>
+  );
+}
