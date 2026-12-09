@@ -42,14 +42,14 @@ class StaffServiceDeleteRecomputeTest {
         nov.setExpectedLaborCost(80_000);
         nov.setTotalWorkHours(8);
 
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(workers.findByIdAndStoreId(1L, 7L)).thenReturn(Optional.of(gone));
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(stays));
         when(schedules.findByStoreIdOrderByTargetYearMonthDesc(7L)).thenReturn(List.of(nov));
         when(schedules.findByStoreIdAndTargetYearMonth(eq(7L), anyString())).thenReturn(List.of());
 
-        ReportService report = new ReportService(stores, schedules, workers);
-        StaffService staff = new StaffService(stores, workers, mock(WorkerAvailabilityRepository.class),
+        ReportService report = new ReportService(new CurrentStore(stores), schedules, workers);
+        StaffService staff = new StaffService(new CurrentStore(stores), workers, mock(WorkerAvailabilityRepository.class),
                 mock(StoreService.class), mock(ShiftRepository.class), schedules, report,
                 mock(ScheduleChangeRepository.class), mock(CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class));
 

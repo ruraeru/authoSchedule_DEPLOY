@@ -76,4 +76,10 @@ public class StoreDto {
             Integer minimumWage,
             /** 알바생 링크 코드: 프론트가 /s/{shareCode} 주소를 만든다 */
             String shareCode) {}
+
+    /** 매장 목록·전환용 */
+    public record Summary(Long id, String name, String branch) {}
+
+    /** 매장 추가: 나머지는 새 계정의 기본 매장과 같다 */
+    public record CreateRequest(@NotBlank @Size(max = 100) String name) {}
 }

@@ -1,7 +1,8 @@
 // REST API (PRD §10). Spring Boot 서버(/api)로 요청한다.
-import type { AttendanceMonth, AttendanceRow, CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template, User } from '../types';
+import type { AttendanceMonth, AttendanceRow, CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, StoreSummary, Template, User } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
+import { switchStore, useCurrentStore } from '../store/currentStore';
 import { failure, netFetch } from './errors';
 
 /** 진행 중인 토큰 재발급. 리프레시 토큰은 쓰면 바뀌므로 동시에 난 401들이 한 번만 재발급하게 공유한다 */
@@ -16,12 +17,20 @@ const refresh = () =>
     })
     .finally(() => setTimeout(() => (refreshing = null))));
 
+/** 서버 CurrentStore.NOT_FOUND 와 같은 문장: X-Store-Id 로 보낸 매장이 없다(다른 기기에서 지워졌다) */
+export const STORE_GONE = '선택한 매장을 찾을 수 없습니다.';
+
+/**
+ * 사장님 API는 모두 여기로 나간다. 고른 매장이 있으면 X-Store-Id 로 알린다(없으면 서버가 첫 매장을 쓴다).
+ * 로그인(api/auth.ts, 위 refresh)과 알바생 링크(api/portal.ts)는 이 함수를 쓰지 않으므로 헤더가 붙지 않는다.
+ */
 async function http<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const storeId = useCurrentStore.getState().storeId;
   const send = () =>
     netFetch(`/api${path}`, {
       method,
       credentials: 'include',
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(storeId ? { 'X-Store-Id': String(storeId) } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
   let res = await send();
@@ -33,7 +42,13 @@ async function http<T>(method: string, path: string, body?: unknown): Promise<T>
       throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.');
     }
   }
-  if (!res.ok) throw await failure(res);
+  if (!res.ok) {
+    const err = await failure(res);
+    // 고른 매장이 없어졌다: 선택을 버리고 첫 매장으로 다시 띄운다. 선택이 없으면 헤더도 없어 이 응답이 다시 올 수 없다(반복 없음).
+    // 동시에 난 요청들 가운데 처음 하나만 다시 띄운다.
+    if (res.status === 404 && storeId && err.message === STORE_GONE && useCurrentStore.getState().storeId === storeId) switchStore(null);
+    throw err;
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
@@ -43,6 +58,12 @@ export const api = {
   updateStore: (s: Store): Promise<Store> => http('PUT', '/stores/me', s),
   /** 알바생 링크를 새로 만든다. 예전 링크는 끊긴다 */
   rotateShareCode: (): Promise<Store> => http('POST', '/stores/me/share-code'),
+  /** 내 매장 전부(만든 순서). 고른 매장과 무관하다 */
+  listStores: (): Promise<StoreSummary[]> => http('GET', '/stores'),
+  /** 기본 설정의 매장을 하나 더 만든다(계정당 5개) */
+  addStore: (name: string): Promise<StoreSummary> => http('POST', '/stores', { name }),
+  /** 그 매장의 구성원·근무표·템플릿·출퇴근 기록까지 지운다. 마지막 매장은 지울 수 없다 */
+  deleteStore: (id: number, password: string): Promise<null> => http('POST', `/stores/${id}/delete`, { password }),
 
   listStaff: (): Promise<Staff[]> => http('GET', '/staff'),
   saveStaff: (s: Staff): Promise<Staff> =>

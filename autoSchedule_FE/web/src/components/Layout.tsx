@@ -1,8 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { auth } from '../api/auth';
-import { useStore } from '../api/queries';
+import { useStore, useStores } from '../api/queries';
 import { useAuth } from '../store/auth';
+import { switchStore } from '../store/currentStore';
 import Icon, { Mark, type IconName } from './Icon';
 import VerifyNotice from './VerifyNotice';
 import { cx } from './ui';
@@ -18,6 +19,7 @@ const NAV: { to: string; label: string; short?: string; icon: IconName; end?: bo
 
 export default function Layout() {
   const { data: store, error: storeError, refetch: refetchStore } = useStore();
+  const { data: stores } = useStores();
   const { user, setUser } = useAuth();
   const qc = useQueryClient();
   const { pathname, search } = useLocation();
@@ -36,7 +38,24 @@ export default function Layout() {
           <Mark />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="text-sm font-medium">오토스케줄</div>
-            <div className="truncate text-xs text-muted">{store ? (
+            <div className="truncate text-xs text-muted">{store && stores && stores.length > 1 ? (
+                // 매장이 둘 이상인 계정만: 이름 자리가 전환 메뉴가 된다
+                <select
+                  aria-label="매장 전환"
+                  className="-ml-1 max-w-full cursor-pointer truncate rounded-control bg-transparent py-0.5 pr-1 text-xs text-ink outline-none hover:bg-brand-subtle focus-visible:ring-2 focus-visible:ring-ink/10"
+                  value={store.id}
+                  onChange={(e) => {
+                    switchStore(Number(e.target.value));
+                    e.target.value = String(store.id); // 떠나기를 취소하면 예전 매장 그대로 보이게
+                  }}
+                >
+                  {stores.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {[s.name, s.branch].filter(Boolean).join(' · ')}
+                    </option>
+                  ))}
+                </select>
+              ) : store ? (
                 [store.name, store.branch].filter(Boolean).join(' · ')
               ) : storeError ? (
                 <button onClick={() => refetchStore()} className="text-danger underline underline-offset-2">매장 정보를 못 불러왔어요 · 다시 시도</button>

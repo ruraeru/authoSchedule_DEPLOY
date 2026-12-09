@@ -30,8 +30,8 @@ class ScheduleServiceChangesTest {
     final ScheduleRepository schedules = mock(ScheduleRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
     final PartRepository parts = mock(PartRepository.class);
-    final ScheduleService service = new ScheduleService(stores, schedules, mock(ShiftRepository.class), workers,
-            parts, mock(WorkerAvailabilityRepository.class), new ReportService(stores, schedules, workers));
+    final ScheduleService service = new ScheduleService(new CurrentStore(stores), schedules, mock(ShiftRepository.class), workers,
+            parts, mock(WorkerAvailabilityRepository.class), new ReportService(new CurrentStore(stores), schedules, workers));
 
     final Store store = new Store();
     final Worker a = worker(1L, "가", Worker.EmploymentType.PART_TIME);
@@ -97,7 +97,7 @@ class ScheduleServiceChangesTest {
         schedule.addShift(shift("s1", a, "2026-11-03", open));
         schedule.addShift(shift("s2", b, "2026-11-03", close));
         schedule.addShift(shift("s3", d, "2026-11-04", open));
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByIdAndStoreId(2L, 7L)).thenReturn(Optional.of(schedule));
         when(schedules.findByStoreIdAndTargetYearMonth(eq(7L), anyString())).thenReturn(List.of());
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(a, b, c, d, full));

@@ -11,7 +11,6 @@ import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.repository.AttendanceRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.ShiftRepository;
-import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -59,24 +58,24 @@ public class AttendanceService {
     public static final String ORPHAN = "ORPHAN";
 
     private final AttendanceRepository records;
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final ScheduleRepository scheduleRepository;
     private final ShiftRepository shiftRepository;
     private final WorkerRepository workerRepository;
     private final Clock clock;
 
     @Autowired
-    public AttendanceService(AttendanceRepository records, StoreRepository storeRepository, ScheduleRepository scheduleRepository,
+    public AttendanceService(AttendanceRepository records, CurrentStore currentStore, ScheduleRepository scheduleRepository,
                              ShiftRepository shiftRepository, WorkerRepository workerRepository) {
         // 다른 서비스의 LocalDateTime.now() 와 같은 시계(JVM 기본 시간대)
-        this(records, storeRepository, scheduleRepository, shiftRepository, workerRepository, Clock.systemDefaultZone());
+        this(records, currentStore, scheduleRepository, shiftRepository, workerRepository, Clock.systemDefaultZone());
     }
 
     /** 테스트용: 시계를 고정한다 */
-    AttendanceService(AttendanceRepository records, StoreRepository storeRepository, ScheduleRepository scheduleRepository,
+    AttendanceService(AttendanceRepository records, CurrentStore currentStore, ScheduleRepository scheduleRepository,
                       ShiftRepository shiftRepository, WorkerRepository workerRepository, Clock clock) {
         this.records = records;
-        this.storeRepository = storeRepository;
+        this.currentStore = currentStore;
         this.scheduleRepository = scheduleRepository;
         this.shiftRepository = shiftRepository;
         this.workerRepository = workerRepository;
@@ -140,7 +139,7 @@ public class AttendanceService {
     /** 대시보드: 오늘 날짜의 확정 근무와 그 기록. 근무표에 없는 기록은 월별 목록에서만 보여준다. */
     @Transactional(readOnly = true)
     public List<AttendanceDto.Row> today(Long userId) {
-        Store store = storeRepository.findByUserId(userId).orElse(null);
+        Store store = currentStore.find(userId).orElse(null);
         if (store == null) return List.of(); // 가입 직후
         LocalDateTime now = now();
         LocalDate today = now.toLocalDate();
@@ -369,7 +368,7 @@ public class AttendanceService {
     }
 
     private Store myStore(Long userId) {
-        return storeRepository.findByUserId(userId)
+        return currentStore.find(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
     }
 }

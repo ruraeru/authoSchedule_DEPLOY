@@ -23,6 +23,13 @@ class SecurityConfigTest {
         assertThat(c.getAllowCredentials()).isTrue();
     }
 
+    /** 프론트가 모든 사장님 요청에 싣는다. 빠지면 다른 출처 배포에서 preflight 가 전부 막힌다. */
+    @Test
+    void storeHeaderPassesPreflight() {
+        CorsConfiguration c = forApi(List.of("https://app.example.com"));
+        assertThat(c.checkHeaders(List.of("X-Store-Id", "Content-Type"))).isNotNull();
+    }
+
     @Test
     void emptyMeansNoCrossOrigin() {
         assertThat(forApi(List.of()).checkOrigin("https://app.example.com")).isNull();

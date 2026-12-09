@@ -9,7 +9,6 @@ import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.repository.ScheduleRepository;
-import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -31,13 +30,13 @@ import java.util.function.Predicate;
 @RequiredArgsConstructor
 public class ReportService {
 
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final ScheduleRepository scheduleRepository;
     private final WorkerRepository workerRepository;
 
     @Transactional(readOnly = true)
     public ScheduleReportDto.Response report(Long userId, Long scheduleId) {
-        Store store = storeRepository.findByUserId(userId)
+        Store store = currentStore.find(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         Schedule schedule = scheduleRepository.findByIdAndStoreId(scheduleId, store.getId())
                 .orElseThrow(() -> ApiException.notFound("근무표를 찾을 수 없습니다."));

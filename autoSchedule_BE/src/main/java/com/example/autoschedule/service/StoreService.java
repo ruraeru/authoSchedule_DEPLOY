@@ -14,7 +14,6 @@ import com.example.autoschedule.repository.WorkerRepository;
 import com.example.autoschedule.util.TimeCodec;
 import com.example.autoschedule.exception.ApiException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,7 +28,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/** 로그인한 사용자의 매장(사용자당 1개) 하나를 프론트의 Store 묶음으로 읽고 쓴다. */
+/** 로그인한 사용자의 매장 가운데 이 요청의 매장(CurrentStore) 하나를 프론트의 Store 묶음으로 읽고 쓴다. 목록·추가도 여기 있다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -39,9 +38,12 @@ public class StoreService {
     private static final int DEFAULT_BREAK_MINUTES = 30;
     /** 상시 근로자 수가 이 이상이면 5인 이상 사업장 */
     private static final int OVER_5_STAFF = 5;
+    static final int MAX_STORES = 5;
+    private static final String DEFAULT_NAME = "내 매장";
     private static final java.security.SecureRandom RANDOM = new java.security.SecureRandom();
 
     private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final UserRepository userRepository;
     private final WorkerAvailabilityRepository availabilityRepository;
     private final WorkerRepository workerRepository;
@@ -77,26 +79,49 @@ public class StoreService {
 
     @Transactional
     public Store ensureStore(Long userId) {
-        return storeRepository.findByUserId(userId).orElseGet(() -> createOnce(userId));
+        return currentStore.find(userId).orElseGet(() -> createFirst(userId, defaultRequest(DEFAULT_NAME)));
     }
 
     /**
-     * 동시에 첫 요청 둘이 오면 unique(user_id) 가 한쪽을 거절한다. 진 쪽은 409 로 끝내고 다시 요청하게 한다.
-     * 새 트랜잭션에서 만들고 다시 읽으면 바깥 트랜잭션의 옛 스냅샷(REPEATABLE READ)이 파트·영업시간을 빈 값으로 읽는다.
+     * 첫 매장 만들기. 동시에 첫 요청 둘이 오면 사용자 행 잠금이 줄을 세우고, 뒤에 온 쪽은 앞 요청이 만든 매장을
+     * 잠금 읽기(스냅샷이 아니라 최신 커밋을 본다)로 발견해 409 로 끝난다. 화면은 다시 요청한다.
+     * 진 쪽이 그 매장을 그대로 돌려주지 않는 이유: 이 트랜잭션의 옛 스냅샷(REPEATABLE READ)이 파트·영업시간을 빈 값으로 읽는다.
      */
-    private Store createOnce(Long userId) {
-        try {
-            return create(userId, defaultRequest());
-        } catch (DataIntegrityViolationException race) {
+    private Store createFirst(Long userId, StoreDto.Request request) {
+        userRepository.findWithLockById(userId);
+        if (storeRepository.findFirstWithLockByUserIdOrderByIdAsc(userId).isPresent()) {
             throw ApiException.conflict("매장을 준비하고 있습니다. 잠시 후 다시 시도해 주세요.");
         }
+        return create(userId, request);
+    }
+
+    /** 내 매장 목록(만든 순서). 헤더와 무관하다. 매장이 없는 사용자에게는 기본 매장을 만들어 돌려준다. */
+    @Transactional
+    public List<StoreDto.Summary> list(Long userId) {
+        List<Store> stores = storeRepository.findByUserIdOrderByIdAsc(userId);
+        if (stores.isEmpty()) stores = List.of(createFirst(userId, defaultRequest(DEFAULT_NAME)));
+        return stores.stream().map(StoreService::summary).toList();
+    }
+
+    /** 매장을 하나 더 만든다(새 계정의 기본 매장과 같은 설정). 사용자 행 잠금이 먼저라 동시 추가가 상한을 넘지 못한다. */
+    @Transactional
+    public StoreDto.Summary add(Long userId, String name) {
+        userRepository.findWithLockById(userId);
+        if (storeRepository.countByUserId(userId) >= MAX_STORES) {
+            throw ApiException.conflict("매장은 계정당 최대 " + MAX_STORES + "개까지 만들 수 있습니다.");
+        }
+        return summary(create(userId, defaultRequest(name)));
+    }
+
+    private static StoreDto.Summary summary(Store store) {
+        return new StoreDto.Summary(store.getId(), store.getName(), store.getBranch() == null ? "" : store.getBranch());
     }
 
     /** 매장이 없으면 만들고 있으면 수정한다. 파트·필요 인원·영업시간은 요청 내용으로 맞춘다. */
     @Transactional
     public StoreDto.Response save(Long userId, StoreDto.Request request) {
-        Store store = storeRepository.findByUserId(userId).orElse(null);
-        return toResponse(store == null ? create(userId, request) : update(store, request));
+        Store store = currentStore.find(userId).orElse(null);
+        return toResponse(store == null ? createFirst(userId, request) : update(store, request));
     }
 
     // ---- 쓰기 ----
@@ -216,8 +241,8 @@ public class StoreService {
     }
 
     /** 프론트 기본값(defaults.ts)과 같은 매장. */
-    private static StoreDto.Request defaultRequest() {
-        return new StoreDto.Request("내 매장", null, Store.SizeMode.AUTO, null, "08:00", "22:00", "08:00", "22:00",
+    private static StoreDto.Request defaultRequest(String name) {
+        return new StoreDto.Request(name, null, Store.SizeMode.AUTO, null, "08:00", "22:00", "08:00", "22:00",
                 List.of(new StoreDto.PartItem(null, "오픈", null, "08:00", "12:00", DEFAULT_BREAK_MINUTES, 1),
                         new StoreDto.PartItem(null, "미들", null, "12:00", "17:00", DEFAULT_BREAK_MINUTES, 1),
                         new StoreDto.PartItem(null, "마감", null, "17:00", "22:00", DEFAULT_BREAK_MINUTES, 1)),

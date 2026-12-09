@@ -14,7 +14,6 @@ import com.example.autoschedule.repository.CoverRequestRepository;
 import com.example.autoschedule.repository.ScheduleChangeRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
 import com.example.autoschedule.repository.ShiftRepository;
-import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerAvailabilityRepository;
 import com.example.autoschedule.repository.WorkerRepository;
 import com.example.autoschedule.util.TimeCodec;
@@ -48,7 +47,7 @@ public class StaffService {
     private static final int HOURS_PER_WEEK = 24 * 7;
     static final int MONTHS_AHEAD = 12;
 
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final WorkerRepository workerRepository;
     private final WorkerAvailabilityRepository availabilityRepository;
     private final StoreService storeService;
@@ -61,7 +60,7 @@ public class StaffService {
 
     /** 매장이 아직 없으면 빈 목록을 돌려준다. */
     public List<StaffDto.Response> list(Long userId) {
-        Optional<Store> store = storeRepository.findByUserId(userId);
+        Optional<Store> store = currentStore.find(userId);
         if (store.isEmpty()) {
             return List.of();
         }
@@ -209,7 +208,7 @@ public class StaffService {
     }
 
     private Store myStore(Long userId) {
-        return storeRepository.findByUserId(userId).orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
+        return currentStore.find(userId).orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
     }
 
     private Worker owned(Store store, Long workerId) {

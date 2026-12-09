@@ -2,6 +2,7 @@ package com.example.autoschedule.auth;
 
 import com.example.autoschedule.auth.LoginThrottle.Kind;
 import com.example.autoschedule.dto.UserDto;
+import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.User;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.repository.AttendanceRepository;
@@ -98,27 +99,47 @@ public class AccountService {
         refreshTokenRepository.deleteByUserId(userId);
     }
 
-    /** 탈퇴: 매장, 구성원, 근무표, 템플릿까지 모두 지운다. 되돌릴 수 없다. */
+    /** 탈퇴: 모든 매장과 그 구성원, 근무표, 템플릿까지 지운다. 되돌릴 수 없다. */
     @Transactional
     public void delete(Long userId, String password) {
         User user = verified(userId, password);
-        storeRepository.findByUserId(userId).ifPresent(store -> {
-            // FK 순서: 근무(파트·구성원 참조) → 근무표·템플릿 → 구성원(가능 파트 참조) → 매장(파트)
-            coverRequestRepository.deleteByStoreId(store.getId()); // FK 는 없지만 사유 글이 남지 않게 지운다
-            attendanceRepository.deleteByStoreId(store.getId());
-            scheduleRepository.deleteAll(scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()));
-            templateRepository.deleteAll(templateRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()));
-            scheduleRepository.flush();
-            workerRepository.deleteAll(workerRepository.findByStoreIdOrderById(store.getId()));
-            workerRepository.flush();
-            storeRepository.delete(store);
-            storeRepository.flush();
-        });
+        storeRepository.findByUserIdOrderByIdAsc(userId).forEach(this::purge);
         refreshTokenRepository.deleteByUserId(userId);
         resetTokenRepository.deleteByUserId(userId);
         verifyTokenRepository.deleteByUserId(userId);
         userRepository.delete(user);
         log.info("account deleted: userId={}", userId);
+    }
+
+    /**
+     * 매장 하나와 그 안의 구성원·근무표·템플릿·출퇴근 기록을 지운다. 마지막 매장은 남긴다(계정에는 매장이 하나는 있다).
+     * 사용자 행 잠금이 먼저라 두 매장을 동시에 지워 0개가 되지 않는다. 매장 행 잠금은 진행 중인 생성·저장과 줄을 세운다.
+     */
+    @Transactional
+    public void deleteStore(Long userId, Long storeId, String password) {
+        userRepository.findWithLockById(userId);
+        Store store = storeRepository.findWithLockByIdAndUserId(storeId, userId)
+                .orElseThrow(() -> ApiException.notFound("매장을 찾을 수 없습니다."));
+        verified(userId, password);
+        if (storeRepository.countByUserId(userId) <= 1) {
+            throw ApiException.conflict("마지막 매장은 삭제할 수 없습니다.");
+        }
+        purge(store);
+        log.info("store deleted: userId={}, storeId={}", userId, storeId);
+    }
+
+    /** 매장 하나를 통째로 지우는 단 한 곳(탈퇴와 매장 삭제가 같이 쓴다). */
+    private void purge(Store store) {
+        // FK 순서: 근무(파트·구성원 참조) → 근무표·템플릿 → 구성원(가능 파트 참조) → 매장(파트)
+        coverRequestRepository.deleteByStoreId(store.getId()); // FK 는 없지만 사유 글이 남지 않게 지운다
+        attendanceRepository.deleteByStoreId(store.getId());
+        scheduleRepository.deleteAll(scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()));
+        templateRepository.deleteAll(templateRepository.findByStoreIdOrderByCreatedAtDesc(store.getId()));
+        scheduleRepository.flush();
+        workerRepository.deleteAll(workerRepository.findByStoreIdOrderById(store.getId()));
+        workerRepository.flush();
+        storeRepository.delete(store);
+        storeRepository.flush();
     }
 
     /** 가입된 이메일이면 30분짜리 링크를 메일로 보낸다. 없는 이메일이어도 호출한 쪽에는 차이를 알리지 않는다. */

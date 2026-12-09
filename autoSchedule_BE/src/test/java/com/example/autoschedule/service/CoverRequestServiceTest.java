@@ -35,9 +35,9 @@ class CoverRequestServiceTest {
     final ScheduleRepository schedules = mock(ScheduleRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);
     final CoverRequestRepository requests = mock(CoverRequestRepository.class);
-    final ScheduleService scheduleService = new ScheduleService(stores, schedules, mock(ShiftRepository.class), workers,
-            mock(PartRepository.class), mock(WorkerAvailabilityRepository.class), new ReportService(stores, schedules, workers));
-    final CoverRequestService service = new CoverRequestService(requests, stores, schedules, workers, scheduleService);
+    final ScheduleService scheduleService = new ScheduleService(new CurrentStore(stores), schedules, mock(ShiftRepository.class), workers,
+            mock(PartRepository.class), mock(WorkerAvailabilityRepository.class), new ReportService(new CurrentStore(stores), schedules, workers));
+    final CoverRequestService service = new CoverRequestService(requests, new CurrentStore(stores), schedules, workers, scheduleService);
 
     /** 저장소 흉내: save 한 요청을 담아 두고 조회 메서드가 여기서 고른다 */
     final List<CoverRequest> saved = new ArrayList<>();
@@ -102,7 +102,7 @@ class CoverRequestServiceTest {
         store.setMinimumWage(10_320);
         schedule.addShift(s1);
         schedule.addShift(s2);
-        when(stores.findByUserId(1L)).thenReturn(Optional.of(store));
+        when(stores.findFirstByUserIdOrderByIdAsc(1L)).thenReturn(Optional.of(store));
         when(schedules.findByStoreIdOrderByTargetYearMonthDesc(7L)).thenReturn(List.of(schedule));
         when(schedules.findByStoreIdAndTargetYearMonth(eq(7L), anyString())).thenReturn(List.of());
         when(workers.findByStoreIdOrderById(7L)).thenReturn(List.of(a, b, c));
@@ -323,7 +323,7 @@ class CoverRequestServiceTest {
         Long id = request(a, "s1").id();
         Store other = new Store();
         other.setId(8L);
-        when(stores.findByUserId(2L)).thenReturn(Optional.of(other));
+        when(stores.findFirstByUserIdOrderByIdAsc(2L)).thenReturn(Optional.of(other));
 
         assertThat(service.pending(2L)).isEmpty();
         assertThat(status(catchThrowable(() -> service.approve(2L, id, 3L)))).isEqualTo(HttpStatus.NOT_FOUND);

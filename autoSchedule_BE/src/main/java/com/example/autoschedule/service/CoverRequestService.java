@@ -10,7 +10,6 @@ import com.example.autoschedule.entity.Worker;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.repository.CoverRequestRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
-import com.example.autoschedule.repository.StoreRepository;
 import com.example.autoschedule.repository.WorkerRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -41,7 +40,7 @@ public class CoverRequestService {
     private static final int SHOW_DAYS = 14;
 
     private final CoverRequestRepository requests;
-    private final StoreRepository storeRepository;
+    private final CurrentStore currentStore;
     private final ScheduleRepository scheduleRepository;
     private final WorkerRepository workerRepository;
     private final ScheduleService scheduleService;
@@ -99,7 +98,7 @@ public class CoverRequestService {
 
     /** 열린 요청과, 요청마다 넘겨받을 수 있는 재직자(요청한 사람 제외) 목록. */
     public List<CoverRequestDto.Pending> pending(Long userId) {
-        Store store = storeRepository.findByUserId(userId).orElse(null);
+        Store store = currentStore.find(userId).orElse(null);
         if (store == null) return List.of(); // 가입 직후
         Map<CoverRequest, Shift> open = open(store.getId());
         if (open.isEmpty()) return List.of();
@@ -190,7 +189,7 @@ public class CoverRequestService {
     }
 
     private Store myStore(Long userId) {
-        return storeRepository.findByUserId(userId)
+        return currentStore.find(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
     }
 

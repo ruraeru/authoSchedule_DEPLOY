@@ -3,6 +3,7 @@ import { api } from '.';
 
 export const keys = {
   store: ['store'] as const,
+  stores: ['stores'] as const,
   staff: ['staff'] as const,
   schedules: ['schedules'] as const,
   schedule: (id: number) => ['schedules', id] as const,
@@ -14,6 +15,8 @@ export const keys = {
 };
 
 export const useStore = () => useQuery({ queryKey: keys.store, queryFn: api.getStore });
+/** 내 매장 전부. 둘 이상일 때만 전환 메뉴가 보인다 */
+export const useStores = () => useQuery({ queryKey: keys.stores, queryFn: api.listStores });
 /** 재직 중인 구성원만 */
 export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: api.listStaff, select: (list) => list.filter((s) => !s.retiredAt) });
 /** 퇴사자 포함: 구성원 관리와, 지난 근무표에 퇴사자 이름을 보여야 하는 화면 */
