@@ -140,7 +140,7 @@ export function ShiftBlock({
   );
 }
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const dialog = useRef<HTMLDivElement>(null);
   const downOnBackdrop = useRef(false);
   // 열릴 때 창 안으로 포커스를 옮기고, 닫힐 때 원래 있던 곳으로 돌려준다
@@ -170,7 +170,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-card bg-surface shadow-modal outline-none"
+        className={cx('max-h-[90vh] w-full overflow-y-auto rounded-card bg-surface shadow-modal outline-none', wide ? 'max-w-[920px]' : 'max-w-[440px]')}
       >
         <header className="flex items-center justify-between px-6 pt-5 pb-2">
           <h2 className="font-bold">{title}</h2>
