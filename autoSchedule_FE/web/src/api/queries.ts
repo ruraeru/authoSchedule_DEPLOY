@@ -9,6 +9,8 @@ export const keys = {
   report: (id: number) => ['schedules', id, 'report'] as const,
   templates: ['templates'] as const,
   coverRequests: ['cover-requests'] as const,
+  attendance: (scheduleId: number) => ['attendance', scheduleId] as const,
+  attendanceToday: ['attendance', 'today'] as const,
 };
 
 export const useStore = () => useQuery({ queryKey: keys.store, queryFn: api.getStore });
@@ -20,4 +22,7 @@ export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: 
 export const useSchedule = (id: number) => useQuery({ queryKey: keys.schedule(id), queryFn: () => api.getSchedule(id) });
 export const useTemplates = () => useQuery({ queryKey: keys.templates, queryFn: api.listTemplates });
 export const useCoverRequests = () => useQuery({ queryKey: keys.coverRequests, queryFn: api.listCoverRequests });
+export const useAttendance = (scheduleId: number) => useQuery({ queryKey: keys.attendance(scheduleId), queryFn: () => api.getAttendance(scheduleId) });
+/** 대시보드를 켜 둔 동안 1분마다 다시 읽는다 */
+export const useAttendanceToday = () => useQuery({ queryKey: keys.attendanceToday, queryFn: api.todayAttendance, refetchInterval: 60_000 });
 export const useReport = (id: number) => useQuery({ queryKey: keys.report(id), queryFn: () => api.getReport(id) });

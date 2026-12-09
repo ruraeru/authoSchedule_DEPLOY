@@ -199,6 +199,41 @@ export interface ReportWorker {
   totalPay: number;
 }
 
+/** 출퇴근 기록 한 줄 = 계획된 근무 하나(기록이 없으면 id·시각이 null) 또는 근무표에 없는 기록(shiftId null). 계산은 서버가 한다 */
+export interface AttendanceRow {
+  id: number | null;
+  shiftId: string | null;
+  staffId: number;
+  staffName: string;
+  date: string;
+  /** 계획 시각 */
+  start: string;
+  end: string;
+  /** "HH:MM" */
+  clockIn: string | null;
+  clockOut: string | null;
+  workedMinutes: number | null;
+  /** 지각이 아니면 0 (계획 시작보다 5분 넘게 늦은 분 수) */
+  lateMinutes: number;
+  status: 'BEFORE' | 'WORKING' | 'DONE' | 'NO_SHOW' | 'NO_CLOCK_OUT' | 'ORPHAN';
+  /** 화면에 그대로 쓰는 글: 정상, 지각 6분, 미출근, 퇴근 누락, 근무표에 없는 기록 … */
+  statusText: string;
+  /** 사장님이 넣거나 고친 기록 */
+  edited: boolean;
+}
+export interface AttendanceTotal {
+  staffId: number;
+  staffName: string;
+  lateCount: number;
+  noShowCount: number;
+  workedMinutes: number;
+}
+export interface AttendanceMonth {
+  month: string;
+  rows: AttendanceRow[];
+  totals: AttendanceTotal[];
+}
+
 /** 사장님이 처리할 대타 요청 한 건 */
 export interface CoverRequest {
   id: number;

@@ -18,6 +18,7 @@ import { useValidation } from '../../lib/useValidation';
 import { useEditor } from '../../store/editor';
 import DayView from './DayView';
 import MonthView from './MonthView';
+import AttendanceDialog from './AttendanceDialog';
 import PayrollDialog from './PayrollDialog';
 import PartView from './PartView';
 import PersonView from './PersonView';
@@ -460,6 +461,7 @@ function Legend() {
 function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, actions }: { id: number; dirty: boolean; comment: string; engine?: Schedule['engine']; fallbackWage: number; storeName: string; actions: ReactNode }) {
   const { data: r, error, isPending } = useReport(id);
   const [payroll, setPayroll] = useState(false);
+  const [attendance, setAttendance] = useState(false);
   const row = (label: string, n: number) => (
     <div className="flex justify-between">
       <span className="text-muted">{label}</span>
@@ -507,10 +509,14 @@ function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, action
           <Button size="sm" onClick={() => setPayroll(true)} disabled={!r} title="사람별 급여 표를 보고 CSV 파일로 내려받습니다">
             급여 내보내기
           </Button>
+          <Button size="sm" onClick={() => setAttendance(true)} disabled={r?.status !== 'CONFIRMED'} title={r?.status === 'CONFIRMED' ? '알바생이 누른 출근·퇴근 시각을 보고 고칩니다' : '확정한 근무표만 출퇴근을 기록합니다'}>
+            출퇴근 기록
+          </Button>
           {actions}
         </div>
       </Card>
       {payroll && r && <PayrollDialog report={r} storeName={storeName} dirty={dirty} onClose={() => setPayroll(false)} />}
+      {attendance && <AttendanceDialog scheduleId={id} storeName={storeName} onClose={() => setAttendance(false)} />}
 
       {comment && (
         <Card className="p-4">

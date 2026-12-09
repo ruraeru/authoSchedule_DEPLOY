@@ -54,7 +54,7 @@ class StoreServiceRaceTest {
                 mock(WorkerAvailabilityRepository.class), storeService, mock(ShiftRepository.class),
                 mock(ScheduleRepository.class), mock(ReportService.class),
                 mock(com.example.autoschedule.repository.ScheduleChangeRepository.class),
-                mock(com.example.autoschedule.repository.CoverRequestRepository.class));
+                mock(com.example.autoschedule.repository.CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class));
 
         Throwable t = catchThrowable(() -> staff.create(1L, null));
         assertThat(t).isInstanceOf(ApiException.class);

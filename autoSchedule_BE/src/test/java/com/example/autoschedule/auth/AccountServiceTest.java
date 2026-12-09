@@ -31,7 +31,7 @@ class AccountServiceTest {
     final ObjectProvider<JavaMailSender> mail = mock(ObjectProvider.class);
     final AccountService service = new AccountService(users, refreshTokens, resetTokens, mock(EmailVerificationTokenRepository.class), stores,
             mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class),
-            mock(com.example.autoschedule.repository.CoverRequestRepository.class), encoder,
+            mock(com.example.autoschedule.repository.CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class), encoder,
             new LoginThrottle(), mail, "", "", "", "https://example.test");
     final User user = new User();
 

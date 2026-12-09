@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useAllStaff, useCoverRequests, useSchedules, useStore } from '../api/queries';
+import { useAllStaff, useAttendanceToday, useCoverRequests, useSchedules, useStore } from '../api/queries';
+import { attendanceLabel, attendanceWarn } from '../lib/attendance';
 import { staffFor } from '../lib/rules';
 import CoverRequests from '../components/CoverRequests';
 import PageHeader from '../components/PageHeader';
@@ -18,6 +19,8 @@ export default function Dashboard() {
   const schedulesQ = useSchedules();
   // 대타 요청은 못 불러와도 대시보드는 그린다
   const covers = useCoverRequests().data ?? [];
+  // 출퇴근 기록도 마찬가지. 확정된 이번 달 근무표의 오늘 근무만 온다
+  const attendance = useAttendanceToday().data ?? [];
   const [store, schedules] = [storeQ.data, schedulesQ.data];
   const current = schedules?.[0];
   const staff = useMemo(() => staffQ.data && staffFor(staffQ.data, current), [staffQ.data, current]);
@@ -111,6 +114,24 @@ export default function Dashboard() {
           </Link>
         </div>
         <TodayStrip shifts={dayShifts} staff={staff} store={store} now={nowMin} />
+        {attendance.length > 0 && (
+          <div className="mt-5 border-t border-line pt-4">
+            <h3 className="text-sm font-bold">오늘 출퇴근</h3>
+            <ul className="mt-2 grid gap-x-6 gap-y-1.5 text-caption sm:grid-cols-2">
+              {attendance.map((r) => (
+                <li key={r.shiftId ?? `${r.staffId}|${r.start}`} className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate">
+                    <b className="font-medium">{r.staffName}</b>{' '}
+                    <span className="tabular-nums text-muted">
+                      {r.start}–{r.end}
+                    </span>
+                  </span>
+                  {attendanceWarn(r) ? <Badge tone="danger">{attendanceLabel(r)}</Badge> : <span className="shrink-0 tabular-nums text-muted">{attendanceLabel(r)}</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </Card>
 
       <StatStrip

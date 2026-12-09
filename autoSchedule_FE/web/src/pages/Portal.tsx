@@ -189,7 +189,9 @@ const linkButton = 'py-2.5 text-caption text-muted underline underline-offset-2 
 function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; staffId: number }) {
   const qc = useQueryClient();
   const today = ymd(new Date());
-  const mine = sortShifts(data.months.flatMap((m) => m.shifts).filter((s) => s.staffId === staffId && s.date >= today));
+  const attendance = data.attendance ?? [];
+  // 자정을 넘겨 끝난 어제 근무도 퇴근을 누를 수 있는 동안은 보여준다
+  const mine = sortShifts(data.months.flatMap((m) => m.shifts).filter((s) => s.staffId === staffId && (s.date >= today || attendance.some((a) => a.shiftId === s.id))));
   const covers = data.coverRequests ?? [];
   const done = covers.filter((c) => c.status !== 'OPEN');
   // 사유를 적고 있는 근무
@@ -199,10 +201,12 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
   const reload = () => qc.invalidateQueries({ queryKey: ['portal', code, 'schedules'] });
   const request = useMutation({ mutationFn: (shiftId: string) => portal.requestCover(code, shiftId, reason.trim()), onSuccess: () => setAsking(null), onSettled: reload });
   const cancel = useMutation({ mutationFn: (c: PortalCover) => portal.cancelCover(code, c.id), onSettled: reload });
-  const error = request.error ?? cancel.error;
+  const clock = useMutation({ mutationFn: (v: { shiftId: string; out: boolean }) => (v.out ? portal.clockOut(code, v.shiftId) : portal.clockIn(code, v.shiftId)), onSettled: reload });
+  const error = request.error ?? cancel.error ?? clock.error;
   const ask = (shiftId: string | null) => {
     request.reset();
     cancel.reset();
+    clock.reset();
     setReason('');
     setAsking(shiftId);
   };
@@ -234,6 +238,7 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
           <ul className="divide-y divide-line">
             {mine.map((s) => {
               const open = covers.find((c) => c.status === 'OPEN' && c.shiftId === s.id);
+              const att = attendance.find((a) => a.shiftId === s.id);
               return (
                 <li key={s.id} className="px-4 py-1 text-sm">
                   <div className="flex items-center justify-between gap-3">
@@ -259,6 +264,29 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                       )
                     )}
                   </div>
+                  {att && (
+                    <div className="flex items-center justify-between gap-3 pb-2">
+                      <span className="tabular-nums text-muted">
+                        {att.clockIn ? `출근 ${att.clockIn}` : '출근 전'}
+                        {att.clockOut && ` · 퇴근 ${att.clockOut}`}
+                      </span>
+                      {!att.clockOut && (
+                        <Button
+                          size="sm"
+                          className="shrink-0"
+                          disabled={clock.isPending}
+                          onClick={() => {
+                            request.reset();
+                            cancel.reset();
+                            // 출근을 두 번 눌러 바로 퇴근이 찍히지 않게 퇴근만 한 번 더 묻는다
+                            if (!att.clockIn || window.confirm('지금 퇴근으로 기록할까요? 되돌릴 수 없습니다.')) clock.mutate({ shiftId: s.id, out: !!att.clockIn });
+                          }}
+                        >
+                          {att.clockIn ? '퇴근' : '출근'}
+                        </Button>
+                      )}
+                    </div>
+                  )}
                   {!open && asking === s.id && (
                     <form
                       className="space-y-2 pb-2"

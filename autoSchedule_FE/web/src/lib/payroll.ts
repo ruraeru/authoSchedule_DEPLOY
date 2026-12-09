@@ -1,5 +1,6 @@
 // 급여 내보내기: 서버가 계산한 report 숫자를 표와 CSV 모양으로 옮기기만 한다. 금액 계산은 하지 않는다
 import type { ReportWorker, ScheduleReport } from '../types';
+import { csv, csvFileName } from './csv';
 
 export const PAYROLL_COLUMNS = ['이름', '고용 형태', '시급', '근무일수', '근무시간', '연차시간', '기본급', '주휴수당', '연장 가산', '야간 가산', '합계'];
 
@@ -30,19 +31,8 @@ export const payrollTotals = (r: ScheduleReport): (string | number)[] => [
   r.summary.basePay, r.summary.weeklyHolidayPay, r.summary.overtimePremium, r.summary.nightPremium, r.summary.totalLaborCost,
 ];
 
-const cell = (v: string | number) => {
-  if (typeof v === 'number') return String(v);
-  // = + - @ 탭 CR 로 시작하면 엑셀이 수식으로 읽는다(CSV 주입). 작은따옴표를 붙여 글자로 만든다
-  const s = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-};
-
-/** 엑셀(윈도·맥)이 한글을 바로 읽도록 UTF-8 BOM + CRLF */
-export const payrollCsv = (r: ScheduleReport) =>
-  '﻿' + [PAYROLL_COLUMNS, ...payrollRows(r).map(payrollCells), payrollTotals(r)].map((row) => row.map(cell).join(',') + '\r\n').join('');
+/** 머리 줄, 사람별 줄, 합계 줄. CSV 규칙(BOM, CRLF, 따옴표, 수식 막기)은 lib/csv.ts */
+export const payrollCsv = (r: ScheduleReport) => csv([PAYROLL_COLUMNS, ...payrollRows(r).map(payrollCells), payrollTotals(r)]);
 
 /** 급여_2027-01_매장이름.csv */
-export const payrollFileName = (month: string, storeName: string) => {
-  const safe = storeName.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').trim().replace(/\s+/g, '_').replace(/^\.+|\.+$/g, '').slice(0, 40);
-  return `급여_${month}_${safe || '매장'}.csv`;
-};
+export const payrollFileName = (month: string, storeName: string) => csvFileName('급여', month, storeName);

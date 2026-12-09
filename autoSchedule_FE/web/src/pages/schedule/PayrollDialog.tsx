@@ -1,4 +1,5 @@
 import { Button, cx, Modal } from '../../components/ui';
+import { downloadCsv } from '../../lib/csv';
 import { PAYROLL_COLUMNS, payrollCells, payrollCsv, payrollFileName, payrollRows, payrollTotals } from '../../lib/payroll';
 import type { ScheduleReport } from '../../types';
 
@@ -7,15 +8,7 @@ const show = (v: string | number) => (typeof v === 'number' ? v.toLocaleString('
 /** 사람별 급여 표. 숫자는 전부 서버 report 값이고 여기서는 보여주고 CSV로 옮기기만 한다 */
 export default function PayrollDialog({ report, storeName, dirty, onClose }: { report: ScheduleReport; storeName: string; dirty: boolean; onClose: () => void }) {
   const rows = payrollRows(report);
-  const download = () => {
-    const url = URL.createObjectURL(new Blob([payrollCsv(report)], { type: 'text/csv;charset=utf-8' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = payrollFileName(report.month, storeName);
-    a.click();
-    // 바로 지우면 사파리가 내려받기를 취소하는 일이 있다
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
+  const download = () => downloadCsv(payrollFileName(report.month, storeName), payrollCsv(report));
   const line = (cells: (string | number)[], key: string | number, total?: boolean) => (
     <tr key={key} className={cx(total && 'font-bold')}>
       {cells.map((c, i) => (
