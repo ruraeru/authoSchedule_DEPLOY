@@ -232,6 +232,9 @@ public class ScheduleDto {
         private String engine;
         /** 서버 계산 합계. 서비스를 거치지 않고 만든 응답(테스트)에서는 null */
         private Totals totals;
+        /** 확정된 근무표를 고쳐 저장한 응답에서만: 이번 저장으로 근무가 바뀐 사람 수 */
+        @Setter
+        private int changedWorkers;
 
         public static Response from(Schedule s) {
             return from(s, null);

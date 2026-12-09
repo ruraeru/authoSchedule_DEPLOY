@@ -52,6 +52,7 @@
   - 인건비 출처: 서버 한 곳. 근무표 응답의 `totals`(대시보드·목록, 옛 백엔드엔 없을 수 있어 optional)와 report `summary`는 같은 값이다. `lib/rules.ts`는 시간 기반 규칙 검증만 하고 금액을 계산하지 않는다. 최저임금은 report의 `minimumWage`(월 기준)를 우선하고 없으면 `store.minimumWage`.
 - 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 "가능한 근무 파트" 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
 - 알바생 링크: `/s/:code` → `pages/Portal.tsx`. 사이드바·사장님 로그인 없이 뜬다. 이름 선택 → PIN 4자리(처음이면 정한다) → 내 근무 / 전체 근무표(확정본만) / 가능 시간 제출. 토큰은 `localStorage`의 `worker:{code}`에 두고 `api/portal.ts`가 헤더로 보낸다. 사장님 쪽은 `components/ShareLink.tsx`(구성원 화면, 확정된 근무표 편집기)에서 링크와 단체방용 안내 문구를 복사하고 링크를 교체하며(매장 이름이 기본값이면 바꾸라고 알린다), 구성원 표의 "가능 시간" 열과 대시보드 배지로 제출 여부를 본다.
+  - 변경 알림: 확정된 근무표를 에디터에서 고쳐 저장하면 응답의 `changedWorkers`(바뀐 사람 수)로 표 위에 "N명의 근무가 바뀌었습니다…" 한 줄을 띄운다. 알바생 화면은 `GET /schedules`의 `changes`(본인 것, 최근 14일)를 "내 근무" 탭 맨 위 "근무가 바뀌었습니다" 블록(`Portal.tsx` `Changes`)으로 보여준다. 읽음 처리는 없다.
 - 공개 페이지(로그인 없이): `/about` 소개(`pages/Landing.tsx`, 로그아웃 상태로 `/`에 오면 여기로 보낸다. 화면 그림은 `public/preview.jpg`: 예시 데이터로 찍은 인원별 보기라 표 모양이 바뀌면 다시 찍는다), `/terms`·`/privacy`(`pages/Legal.tsx`, 운영자·문의처는 `lib/legal.ts`), `/forgot-password`·`/reset-password?token=`(`pages/Reset.tsx`). 가입 화면은 약관 동의 체크가 있어야 제출된다.
 - 계정: 매장 설정 아래 `pages/settings/AccountCard.tsx`(비밀번호 변경, 회원 탈퇴). 둘 다 끝나면 화면도 로그아웃한다.
 - 퇴사 처리: 구성원 폼의 "퇴사 처리/퇴사 취소". `useStaff()`는 재직자만, `useAllStaff()`는 퇴사자 포함이다. 근무표 화면은 `staffFor(all, schedule)`로 그 표에 근무가 남은 퇴사자만 더 보여준다.

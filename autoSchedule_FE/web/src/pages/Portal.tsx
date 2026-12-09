@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError } from '../api/errors';
-import { portal, session, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
+import { portal, session, type PortalChange, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
 import Icon from '../components/Icon';
 import { Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortShifts } from '../lib/rules';
@@ -130,6 +130,7 @@ function Home({ code, sess, onExpired }: { code: string; sess: PortalSession; on
           { value: 'avail', label: '가능 시간' },
         ]}
       />
+      {tab === 'mine' && !!schedules.data?.changes?.length && <Changes changes={schedules.data.changes} />}
       {tab === 'avail' ? (
         me.data ? <Availability code={code} me={me.data} /> : <QueryState queries={[me]} />
       ) : !schedules.data ? (
@@ -155,6 +156,26 @@ function Row({ left, right, strong }: { left: ReactNode; right: ReactNode; stron
       <span>{left}</span>
       <span className="tabular-nums text-muted">{right}</span>
     </li>
+  );
+}
+
+const KIND_LABELS = { ADDED: '추가', REMOVED: '취소', CHANGED: '변경' };
+
+/** 확정된 근무표를 사장님이 고쳤을 때: 내 근무 위에 먼저 보여준다 */
+function Changes({ changes }: { changes: PortalChange[] }) {
+  return (
+    <section className="rounded-card bg-warning-subtle">
+      <h2 className="px-4 pt-3 text-sm font-bold">근무가 바뀌었습니다</h2>
+      <ul className="px-4 pb-3 pt-1 text-sm">
+        {changes.map((c, i) => (
+          <li key={i} className="flex gap-2 py-1">
+            <b className="shrink-0">{KIND_LABELS[c.kind] ?? '변경'}</b>
+            <span className="tabular-nums">{c.summary}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="px-4 pb-3 text-micro text-muted">최근 2주 동안 바뀐 내용입니다. 아래 근무는 바뀐 뒤 기준입니다.</p>
+    </section>
   );
 }
 

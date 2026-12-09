@@ -86,6 +86,10 @@ public class Schedule {
     @OneToMany(mappedBy = "schedule", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Shift> shifts = new ArrayList<>();
 
+    /** 확정 뒤 수정 내역. 근무표를 지우면 근무처럼 cascade 로 함께 지워진다. */
+    @OneToMany(mappedBy = "schedule", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ScheduleChange> changes = new ArrayList<>();
+
     public void addShift(Shift shift) {
         shift.setSchedule(this);
         shifts.add(shift);
