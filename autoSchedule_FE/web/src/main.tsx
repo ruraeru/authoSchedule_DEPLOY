@@ -20,6 +20,7 @@ import Schedules from './pages/Schedules';
 import Settings from './pages/Settings';
 import StaffPage from './pages/Staff';
 import Templates from './pages/Templates';
+import VerifyEmail from './pages/VerifyEmail';
 
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
@@ -34,6 +35,7 @@ const router = createBrowserRouter([
     { path: '/privacy', element: <Privacy /> },
     { path: '/forgot-password', element: <ForgotPassword /> },
     { path: '/reset-password', element: <ResetPassword /> },
+    { path: '/verify-email', element: <VerifyEmail /> },
     {
       element: <Layout />,
       children: [

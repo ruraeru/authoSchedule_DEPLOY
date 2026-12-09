@@ -32,6 +32,10 @@ public class User {
     @Column(name = "terms_agreed_at")
     private LocalDateTime termsAgreedAt;
 
+    /** 메일의 인증 링크를 누른 시각. null 이면 아직 인증하지 않았다(로그인과 사용은 막지 않는다) */
+    @Column(name = "email_verified_at")
+    private LocalDateTime emailVerifiedAt;
+
     @Column(name = "created_at", insertable = false, updatable = false)
     private LocalDateTime createdAt;
 }

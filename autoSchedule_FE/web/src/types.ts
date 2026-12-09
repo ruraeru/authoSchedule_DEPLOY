@@ -159,6 +159,8 @@ export interface Issue {
 export interface User {
   name: string;
   email: string;
+  /** false면 이메일 인증 전. 이 값이 생기기 전에 로그인해 둔 브라우저에는 없을 수 있다(안내를 띄우지 않는다) */
+  emailVerified?: boolean;
 }
 
 /** GET /api/schedules/{id}/report: 저장된 근무표 기준, 서버가 계산한 인건비 (금액 원) */

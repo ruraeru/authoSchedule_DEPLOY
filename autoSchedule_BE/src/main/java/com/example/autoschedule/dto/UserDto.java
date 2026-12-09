@@ -43,6 +43,8 @@ public class UserDto {
 
     public record ResetConfirm(@NotBlank @Size(max = 100) String token, @NotBlank @Size(min = 8, max = 72) String password) {}
 
+    public record VerifyEmail(@NotBlank @Size(max = 100) String token) {}
+
     public record PasswordChange(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
 
     public record DeleteRequest(@NotBlank String password) {}
@@ -69,12 +71,14 @@ public class UserDto {
         private Long id;
         private String name;
         private String email;
+        private boolean emailVerified;
 
         public static Response from(User user) {
             return Response.builder()
                     .id(user.getId())
                     .name(user.getName())
                     .email(user.getEmail())
+                    .emailVerified(user.getEmailVerifiedAt() != null)
                     .build();
         }
     }

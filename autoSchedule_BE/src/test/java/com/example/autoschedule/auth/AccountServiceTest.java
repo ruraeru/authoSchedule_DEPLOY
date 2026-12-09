@@ -29,7 +29,7 @@ class AccountServiceTest {
     final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     @SuppressWarnings("unchecked")
     final ObjectProvider<JavaMailSender> mail = mock(ObjectProvider.class);
-    final AccountService service = new AccountService(users, refreshTokens, resetTokens, stores,
+    final AccountService service = new AccountService(users, refreshTokens, resetTokens, mock(EmailVerificationTokenRepository.class), stores,
             mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class),
             mock(com.example.autoschedule.repository.CoverRequestRepository.class), encoder,
             new LoginThrottle(), mail, "", "", "", "https://example.test");

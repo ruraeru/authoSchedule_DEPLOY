@@ -6,7 +6,7 @@ import { auth } from '../api/auth';
 import { Mark } from '../components/Icon';
 import { Button, Card, Field, inputClass } from '../components/ui';
 
-function Shell({ title, children }: { title: string; children: ReactNode }) {
+export function Shell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="grid min-h-screen place-items-center bg-bg px-4 py-10">
       <div className="w-full max-w-sm">

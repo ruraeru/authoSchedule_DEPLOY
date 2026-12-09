@@ -28,6 +28,10 @@ public class LoginThrottle {
         REFRESH(20, Duration.ofMinutes(10), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
         PIN(30, Duration.ofMinutes(10), "시도가 너무 많습니다. 잠시 후 다시 시도하세요."),
         RESET(5, Duration.ofHours(1), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
+        VERIFY(20, Duration.ofMinutes(10), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
+        /** 인증 메일 다시 보내기. IP 가 아니라 사용자별로 센다(키 "u{id}"): 1분에 한 번, 하루 5번 */
+        RESEND(1, Duration.ofMinutes(1), "인증 메일은 1분에 한 번만 보낼 수 있습니다. 잠시 후 다시 시도하세요."),
+        RESEND_DAY(5, Duration.ofHours(24), "오늘 보낼 수 있는 인증 메일을 모두 보냈습니다. 내일 다시 시도하세요."),
         SIGNUP(5, Duration.ofHours(1), "가입 시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
 
         final int max;
