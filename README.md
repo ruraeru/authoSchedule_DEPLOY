@@ -83,13 +83,19 @@ docker compose down                # 중지 (DB 데이터는 볼륨에 남는다
 git pull
 docker compose up -d --build
 
-# DB 백업
-docker compose exec db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" autoschedule' > backup.sql
+# 백업 기록 보기 / 지금 바로 한 번 더 뜨기
+docker compose logs backup
+docker compose restart backup
+
+# 복구 (백업 시점으로 되돌린다. 그 뒤의 변경은 사라진다)
+gunzip -c backups/<파일> | docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
 ```
+
+`backup` 서비스가 시작할 때 한 번, 그 뒤 24시간마다 DB를 `BACKUP_DIR`(기본 `./backups`)에 덤프하고 14일 지난 파일을 지운다. 같은 기기에만 남으므로, 디스크 고장에 대비하려면 `BACKUP_DIR`을 다른 기기·클라우드와 동기화되는 폴더로 바꾼다.
 
 > ⚠️ `docker compose down -v`는 DB 볼륨까지 지운다. 모든 데이터가 사라지니 백업 후에만 쓴다.
 
-- 테이블은 백엔드가 처음 뜰 때 엔티티로 자동 생성·갱신한다(`ddl-auto=update`). 따로 마이그레이션할 것은 없다.
+- 테이블은 Flyway가 만든다(`autoSchedule_BE/src/main/resources/db/migration`). 백엔드가 뜰 때 아직 적용하지 않은 파일을 순서대로 실행하고, 엔티티와 테이블이 다르면 뜨지 않는다(`ddl-auto=validate`).
 - DB 계정(`autoschedule`)과 비밀번호는 **볼륨이 비어 있을 때 처음 한 번만** 만들어진다. 나중에 `.env`의 `DB_PASSWORD`만 바꾸면 접속이 실패하니, MySQL에서 비밀번호를 같이 바꾼다.
 
 ## HTTPS

@@ -30,11 +30,11 @@ Docker: all settings live in one `.env` at the repository root (`cp ../.env.exam
 
 `src/main/resources/application.properties` points at a local MySQL: `jdbc:mysql://localhost:3306/autoschedule` (timezone `Asia/Seoul`, user `root`). A MySQL instance with an `autoschedule` database must be running, otherwise the app and the `@SpringBootTest` context-load test fail at startup (the test has no DB override or embedded DB).
 
-`spring.jpa.hibernate.ddl-auto=update` means entity classes drive the schema; there are no migration scripts. SQL logging (`show-sql`, `format_sql`, bound values at TRACE) is only on in the `dev` profile (`application-dev.properties`, enable with `SPRING_PROFILES_ACTIVE=dev`), because bound values include password and token hashes.
+Schema changes are Flyway scripts in `src/main/resources/db/migration` (`V1__baseline.sql` is the production schema of 2026-12-09; a database older than Flyway is baselined at version 1). `spring.jpa.hibernate.ddl-auto=validate`: the app refuses to start when an entity and its table differ, so every entity change that touches a column, index or table needs a new `V{n}__name.sql` in the same commit. Never edit a script that has already run. SQL logging (`show-sql`, `format_sql`, bound values at TRACE) is only on in the `dev` profile (`application-dev.properties`, enable with `SPRING_PROFILES_ACTIVE=dev`), because bound values include password and token hashes.
 
 ### Local DB setup
 
-The project was renamed from MoneyBug to autoschedule, and the DB from `moneybug` to `autoschedule`. DB contents are not in git; the JPA entities are the source of truth for the schema. On a fresh machine, create the DB once, and the tables are created on first start:
+The project was renamed from MoneyBug to autoschedule, and the DB from `moneybug` to `autoschedule`. DB contents are not in git; the Flyway scripts are the source of truth for the schema. On a fresh machine, create the DB once, and Flyway creates the tables on first start:
 
 `CREATE DATABASE IF NOT EXISTS autoschedule DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;`
 

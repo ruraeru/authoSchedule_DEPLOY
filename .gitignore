@@ -1,1 +1,4 @@
 .env
+# DB 백업(폴더만 저장소에 둔다)
+backups/*
+!backups/.gitkeep

@@ -17,3 +17,37 @@ services:
       - "${WEB_PORT:-3002}:80"
     environment:
       BACKEND_URL: http://app:8080
+
+  # DB 백업: 시작할 때 한 번, 그 뒤 24시간마다 autoschedule DB 를 덤프해 BACKUP_DIR 에 둔다. 14일 지난 파일은 지운다.
+  # 복구: gunzip -c backups/<파일> | docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"'
+  # shortcut: 같은 기기에만 저장한다. 디스크 고장에 대비하려면 BACKUP_DIR 을 다른 기기·클라우드와 동기화되는 폴더로 바꾼다.
+  backup:
+    image: mysql:8.4
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # 호스트 사용자가 파일을 읽고 지울 수 있게 같은 uid 로 쓴다
+    user: "${BACKUP_UID:-1000}:${BACKUP_GID:-1000}"
+    environment:
+      MYSQL_PWD: ${DB_ROOT_PASSWORD}
+      TZ: Asia/Seoul
+    volumes:
+      - ${BACKUP_DIR:-./backups}:/backups
+    entrypoint: ["sh", "-c"]
+    # 덤프가 끝까지 써졌을 때만(.partial → 이름 변경) 백업 파일로 남긴다
+    command:
+      - |
+        umask 077
+        while true; do
+          f=/backups/autoschedule-$$(date +%Y%m%d-%H%M%S).sql.gz
+          if mysqldump -h db -uroot --single-transaction --routines --no-tablespaces --databases autoschedule > /tmp/dump.sql \
+              && tail -1 /tmp/dump.sql | grep -q 'Dump completed' \
+              && gzip -c /tmp/dump.sql > /backups/.partial && mv /backups/.partial "$$f"; then
+            echo "backup ok $$f"
+          else
+            echo "backup FAILED" >&2
+          fi
+          find /backups -name 'autoschedule-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done

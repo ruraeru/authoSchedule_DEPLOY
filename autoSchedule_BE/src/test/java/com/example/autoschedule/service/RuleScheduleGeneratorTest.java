@@ -283,6 +283,50 @@ class RuleScheduleGeneratorTest {
         assertValid(cheap, rc);
     }
 
+    /** 같은 사람이 하루에 떨어진 두 근무(오픈 + 마감)를 서는 횟수 */
+    static long splitDays(Result r) {
+        Map<String, List<AcceptedLine>> byDay = r.lines().stream()
+                .collect(Collectors.groupingBy(l -> l.staffId() + "|" + l.date()));
+        return byDay.values().stream().filter(day -> day.size() > 1 && day.stream().noneMatch(a -> day.stream()
+                .anyMatch(b -> a != b && (a.endMin() == b.startMin() || b.endMin() == a.startMin())))).count();
+    }
+
+    @Test
+    void nobodyComesInTwiceADayWhileSomeoneElseCanTakeTheShift() {
+        for (Schedule.WeeklyHolidayPay pay : Schedule.WeeklyHolidayPay.values()) {
+            for (Schedule.Priority priority : Schedule.Priority.values()) {
+                AiContext ctx = standard(crew(4, 11_000), pay, priority);
+                Result r = RuleScheduleGenerator.generate(ctx);
+                assertValid(ctx, r);
+                assertThat(r.gaps()).isEmpty();
+                assertThat(splitDays(r)).as(pay + "/" + priority).isZero();
+            }
+        }
+    }
+
+    @Test
+    void twoPeopleCoverThreePartsWithoutASplitDay() {
+        // 오픈+미들(실근무 8시간)을 한 사람이 이어 서고 마감을 다른 사람이 서면 된다. 미들+마감은 9시간이라 안 된다.
+        AiContext ctx = standard(crew(2, 11_000), Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS);
+        ctx = ctx(List.of(pt(1, 11_000, false, only(Weekday.MON, 1L, 2L, 3L)), pt(2, 11_000, false, only(Weekday.MON, 1L, 2L, 3L))),
+                List.of(OPEN, MID, CLOSE), Map.of(Weekday.MON, new DayHours(480, 1320)), ctx.demand(),
+                Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS);
+        Result r = RuleScheduleGenerator.generate(ctx);
+        assertValid(ctx, r);
+        assertThat(r.gaps()).isEmpty();
+        assertThat(splitDays(r)).isZero();
+    }
+
+    @Test
+    void aSplitDayIsStillUsedWhenItIsTheOnlyWayToFillTheSlot() {
+        // 혼자서 오픈과 마감만 가능: 비워 두는 것보다 하루 두 번 나오는 쪽을 택한다
+        AiContext ctx = ctx(List.of(pt(1, 11_000, false, days(1L, 3L))), List.of(OPEN, CLOSE), openAllDays(),
+                demand(1, OPEN, CLOSE), Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS);
+        Result r = RuleScheduleGenerator.generate(ctx);
+        assertValid(ctx, r);
+        assertThat(splitDays(r)).isPositive();
+    }
+
     @Test
     void unfilledSlotsStayEmptyAndAreCounted() {
         AiContext c = ctx(List.of(pt(1, 10_000, false, only(Weekday.MON, 1L))), List.of(OPEN, MID, CLOSE),
