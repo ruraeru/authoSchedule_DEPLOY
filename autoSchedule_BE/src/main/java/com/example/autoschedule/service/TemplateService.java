@@ -36,6 +36,7 @@ public class TemplateService {
     private final PartRepository partRepository;
     private final WorkerAvailabilityRepository availabilityRepository;
     private final JsonMapper mapper;
+    private final ReportService reportService;
 
     // ---------------------------------------------------------------- 목록 / 삭제
 
@@ -111,12 +112,12 @@ public class TemplateService {
         schedule.setUpdatedAt(LocalDateTime.now());
 
         Outcome outcome = insert(store, schedule, monthPlacements(month, body));
-        ScheduleService.recompute(schedule);
+        reportService.refresh(store, schedule);
 
         StringBuilder comment = new StringBuilder("템플릿 \"" + template.getName() + "\"을 적용했습니다.");
         outcome.warnings().forEach(w -> comment.append(' ').append(w));
         schedule.setAiComment(comment.toString());
-        return ScheduleDto.Response.from(scheduleRepository.save(schedule));
+        return reportService.toResponse(store, scheduleRepository.save(schedule));
     }
 
     // ---------------------------------------------------------------- 적용 2: 기존 근무표의 한 주
@@ -143,8 +144,8 @@ public class TemplateService {
         schedule.getShifts().removeIf(s -> !s.getWorkDate().isBefore(weekStart) && !s.getWorkDate().isAfter(weekEnd));
         Outcome outcome = insert(store, schedule, placements);
         schedule.setUpdatedAt(LocalDateTime.now());
-        ScheduleService.recompute(schedule);
-        return new ApplyWeekResult(ScheduleDto.Response.from(schedule), outcome.warnings());
+        reportService.refresh(store, schedule);
+        return new ApplyWeekResult(reportService.toResponse(store, schedule), outcome.warnings());
     }
 
     // ---------------------------------------------------------------- 삽입 공통

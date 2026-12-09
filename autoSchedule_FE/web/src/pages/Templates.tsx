@@ -4,11 +4,12 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { keys, useTemplates } from '../api/queries';
 import PageHeader from '../components/PageHeader';
-import { Button, Card, inputClass, Loading } from '../components/ui';
+import { Button, Card, inputClass, QueryState } from '../components/ui';
 import { addMonths, monthLabel, monthOf, ymd } from '../lib/time';
 
 export default function Templates() {
-  const { data } = useTemplates();
+  const q = useTemplates();
+  const data = q.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const thisMonth = monthOf(ymd(new Date()));
@@ -27,7 +28,7 @@ export default function Templates() {
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.templates }),
   });
 
-  if (!data) return <Loading />;
+  if (!data) return <QueryState queries={[q]} />;
   return (
     <div className="max-w-3xl">
       <PageHeader
@@ -43,6 +44,7 @@ export default function Templates() {
           </select>
         }
       />
+      {(apply.error || remove.error) && <p className="mb-3 text-sm text-danger">{(apply.error ?? remove.error)!.message}</p>}
       <Card>
         {data.length === 0 && <p className="p-8 text-center text-sm text-muted">저장된 템플릿이 없습니다.</p>}
         <ul className="divide-y divide-line">
@@ -54,7 +56,7 @@ export default function Templates() {
                   근무 {t.shifts.length}건 · 직원 유동 근무 {t.shifts.filter((s) => !s.partId).length}건 · 연차 {t.leaves.length}건
                 </div>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => remove.mutate(t.id)}>
+              <Button size="sm" variant="ghost" onClick={() => remove.mutate(t.id)} disabled={remove.isPending}>
                 삭제
               </Button>
               <Button size="sm" onClick={() => apply.mutate(t.id)} disabled={apply.isPending}>

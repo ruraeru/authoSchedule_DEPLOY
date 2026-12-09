@@ -16,7 +16,7 @@ const NAV: { to: string; label: string; short?: string; icon: IconName; end?: bo
 ];
 
 export default function Layout() {
-  const { data: store } = useStore();
+  const { data: store, error: storeError, refetch: refetchStore } = useStore();
   const { user, setUser } = useAuth();
   const qc = useQueryClient();
   const { pathname, search } = useLocation();
@@ -35,7 +35,13 @@ export default function Layout() {
           <Mark />
           <div className="min-w-0 flex-1 leading-tight">
             <div className="text-sm font-medium">오토스케줄</div>
-            <div className="truncate text-xs text-muted">{store ? [store.name, store.branch].filter(Boolean).join(' · ') : ' '}</div>
+            <div className="truncate text-xs text-muted">{store ? (
+                [store.name, store.branch].filter(Boolean).join(' · ')
+              ) : storeError ? (
+                <button onClick={() => refetchStore()} className="text-danger underline underline-offset-2">매장 정보를 못 불러왔어요 · 다시 시도</button>
+              ) : (
+                ' '
+              )}</div>
           </div>
           <button onClick={logout} className="shrink-0 rounded-full p-2 text-muted hover:bg-brand-subtle hover:text-ink lg:hidden" aria-label="로그아웃" title="로그아웃">
             <Icon name="logout" size={18} />

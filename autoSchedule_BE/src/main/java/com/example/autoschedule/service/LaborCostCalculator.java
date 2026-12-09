@@ -18,18 +18,10 @@ import java.util.stream.Collectors;
  *   <li><b>가산수당(5인 이상만)</b>: 연장(1일 8시간 초과, 또는 1주 40시간 초과 - 일 초과분 제외) 50%, 야간(22:00~06:00) 50%.
  *       연장과 야간이 겹치면 두 가산이 합산된다. 기본급(100%)은 이미 기본급에 들어 있으므로 가산분(0.5)만 더한다.</li>
  * </ul>
+ * 법정 기준값(15시간, 50%, 야간 시간대, 8시간/40시간)은 {@link LaborRules} 에서 달 기준으로 찾는다.
  * 달에 걸친 주는 호출 측이 이웃 달의 근무도 함께 넘겨야 정확하다. 기본급·가산수당은 "이 달 날짜"의 근무만 이 달로 귀속한다.
  */
 public final class LaborCostCalculator {
-
-    static final int DAILY_REGULAR = 8 * 60;
-    static final int WEEKLY_REGULAR = 40 * 60;
-    static final int HOLIDAY_PAY_MIN_WEEK = 15 * 60;
-    static final int HOLIDAY_PAY_HOURS = 8;
-    static final int LEAVE_MINUTES = 8 * 60;
-    static final double PREMIUM_RATE = 0.5;
-    private static final int NIGHT_END = 6 * 60;
-    private static final int NIGHT_START = 22 * 60;
 
     private LaborCostCalculator() {}
 
@@ -98,6 +90,7 @@ public final class LaborCostCalculator {
 
     private static WorkerResult calculateWorker(YearMonth month, boolean premiumsApply, WorkerInfo w,
                                                 List<PayBlock> blocks) {
+        LaborRules rules = LaborRules.forMonth(month);
         Map<LocalDate, List<PayBlock>> byDay = blocks.stream()
                 .collect(Collectors.groupingBy(PayBlock::date, TreeMap::new, Collectors.toList()));
 
@@ -111,8 +104,8 @@ public final class LaborCostCalculator {
             for (PayBlock b : e.getValue()) {
                 if (b.leave()) {
                     if (!w.fullTime()) continue; // 유급 연차는 직원만
-                    weekMinutes.merge(monday, LEAVE_MINUTES, Integer::sum);
-                    if (inMonth) leaveInMonth += LEAVE_MINUTES;
+                    weekMinutes.merge(monday, rules.dailyRegularMin(), Integer::sum);
+                    if (inMonth) leaveInMonth += rules.dailyRegularMin();
                 } else {
                     int net = netMinutes(b);
                     weekMinutes.merge(monday, net, Integer::sum);
@@ -127,11 +120,11 @@ public final class LaborCostCalculator {
         int qualifying = 0;
         for (Map.Entry<LocalDate, Integer> e : weekMinutes.entrySet()) {
             boolean counted = YearMonth.from(e.getKey()).equals(month);
-            boolean eligible = e.getValue() >= HOLIDAY_PAY_MIN_WEEK;
+            boolean eligible = e.getValue() >= rules.weeklyHolidayMinMinutes();
             if (counted && eligible) {
                 qualifying++;
-                holidayPay += w.hourlyWage() * (Math.min(e.getValue(), WEEKLY_REGULAR) / (double) WEEKLY_REGULAR)
-                        * HOLIDAY_PAY_HOURS;
+                holidayPay += w.hourlyWage() * (Math.min(e.getValue(), rules.weeklyRegularMin()) / (double) rules.weeklyRegularMin())
+                        * (rules.dailyRegularMin() / 60);
             }
             weeks.add(new WeekLine(e.getKey(), e.getValue(), eligible, counted));
         }
@@ -139,22 +132,22 @@ public final class LaborCostCalculator {
         int overtime = 0;
         int nightMin = 0;
         if (premiumsApply) {
-            int[] otNight = premiumMinutes(month, byDay);
+            int[] otNight = premiumMinutes(month, rules, byDay);
             overtime = otNight[0];
             nightMin = otNight[1];
         }
 
-        long basePay = Math.round(w.hourlyWage() * (workInMonth + leaveInMonth) / 60.0);
+        long basePay = Math.round((long) w.hourlyWage() * (workInMonth + leaveInMonth) / 60.0);
         return new WorkerResult(w, workInMonth, leaveInMonth, overtime, nightMin, basePay, Math.round(holidayPay),
-                Math.round(w.hourlyWage() * PREMIUM_RATE * overtime / 60.0),
-                Math.round(w.hourlyWage() * PREMIUM_RATE * nightMin / 60.0), weeks, qualifying);
+                Math.round(w.hourlyWage() * rules.premiumRate() * overtime / 60.0),
+                Math.round(w.hourlyWage() * rules.premiumRate() * nightMin / 60.0), weeks, qualifying);
     }
 
     /**
      * 시간순으로 근무 구간을 훑으며 정규/연장을 가른다. 이 달 날짜의 [연장 분, 야간 분] 을 돌려준다.
      * 연장 = 그 날 누적 8시간 초과 또는 그 주 정규근로 누적 40시간 초과.
      */
-    private static int[] premiumMinutes(YearMonth month, Map<LocalDate, List<PayBlock>> byDay) {
+    private static int[] premiumMinutes(YearMonth month, LaborRules rules, Map<LocalDate, List<PayBlock>> byDay) {
         Map<LocalDate, List<LocalDate>> daysByWeek = byDay.keySet().stream()
                 .collect(Collectors.groupingBy(d -> d.with(DayOfWeek.MONDAY), TreeMap::new, Collectors.toList()));
         int ot = 0;
@@ -172,13 +165,13 @@ public final class LaborCostCalculator {
                 int dayCum = 0;
                 for (int[] iv : intervals) {
                     int len = iv[1] - iv[0];
-                    int regular = Math.min(len, Math.min(Math.max(0, DAILY_REGULAR - dayCum),
-                            Math.max(0, WEEKLY_REGULAR - weekRegular)));
+                    int regular = Math.min(len, Math.min(Math.max(0, rules.dailyRegularMin() - dayCum),
+                            Math.max(0, rules.weeklyRegularMin() - weekRegular)));
                     dayCum += len;
                     weekRegular += regular;
                     if (inMonth) {
                         ot += len - regular;
-                        night += nightOverlap(iv[0], iv[1]);
+                        night += nightOverlap(rules, iv[0], iv[1]);
                     }
                 }
             }
@@ -206,10 +199,10 @@ public final class LaborCostCalculator {
     }
 
     /** 자정을 넘는 근무(b > 1440)는 다음 날 새벽 야간 구간까지 센다. */
-    private static int nightOverlap(int a, int b) {
+    private static int nightOverlap(LaborRules rules, int a, int b) {
         int sum = 0;
         for (int day = 0; day < b; day += Minutes.DAY) {
-            sum += overlap(a, b, day, day + NIGHT_END) + overlap(a, b, day + NIGHT_START, day + Minutes.DAY);
+            sum += overlap(a, b, day, day + rules.nightEndMin()) + overlap(a, b, day + rules.nightStartMin(), day + Minutes.DAY);
         }
         return sum;
     }

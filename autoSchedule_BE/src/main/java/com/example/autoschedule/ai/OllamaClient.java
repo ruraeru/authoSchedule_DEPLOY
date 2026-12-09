@@ -41,6 +41,8 @@ public class OllamaClient implements ScheduleAiClient {
     record Chunk(Message message, Boolean done, @JsonProperty("done_reason") String doneReason, String error) {}
 
     private final RestClient restClient;
+    private final HttpClient httpClient;
+    private final Duration timeout;
     private final JsonMapper mapper;
     private final String baseUrl;
     private final String model;
@@ -59,14 +61,27 @@ public class OllamaClient implements ScheduleAiClient {
         // 환경변수에 붙여넣을 때 섞이는 공백·따옴표·"Bearer " 를 걷어낸다
         this.apiKey = apiKey.trim().replaceAll("^[\"']|[\"']$", "").replaceFirst("(?i)^Bearer\\s+", "");
         this.numCtx = numCtx;
-        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build());
-        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
-        this.restClient = RestClient.builder().requestFactory(factory).build();
+        this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+        this.timeout = Duration.ofSeconds(timeoutSeconds);
+        this.restClient = restClientFor(timeout);
+    }
+
+    private RestClient restClientFor(Duration readTimeout) {
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
+        factory.setReadTimeout(readTimeout);
+        return RestClient.builder().requestFactory(factory).build();
     }
 
     @Override
     public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema) {
+        return generate(systemPrompt, turns, responseSchema, timeout);
+    }
+
+    /** 설정한 llm.timeout-seconds 보다 짧은 시간만 적용한다(남은 예산). */
+    @Override
+    public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema,
+                           Duration callTimeout) {
+        RestClient rest = callTimeout.compareTo(timeout) < 0 ? restClientFor(callTimeout) : restClient;
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
         for (Turn t : turns) {
@@ -83,7 +98,7 @@ public class OllamaClient implements ScheduleAiClient {
 
         String ndjson;
         try {
-            RestClient.RequestBodySpec req = restClient.post()
+            RestClient.RequestBodySpec req = rest.post()
                     .uri(baseUrl + "/api/chat")
                     .contentType(MediaType.APPLICATION_JSON);
             if (!apiKey.isEmpty()) req.header("Authorization", "Bearer " + apiKey);
@@ -122,6 +137,9 @@ public class OllamaClient implements ScheduleAiClient {
             }
             if (chunk.message() != null && chunk.message().content() != null) content.append(chunk.message().content());
             if (Boolean.TRUE.equals(chunk.done())) reason = chunk.doneReason();
+        }
+        if (reason != null && !"stop".equals(reason)) {
+            log.warn("LLM finished with done_reason={} length={}", reason, content.length()); // length 면 잘린 응답
         }
         if (content.isEmpty() || content.toString().isBlank()) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "AI가 빈 응답을 보냈습니다. (done_reason " + (reason == null ? "없음" : reason) + ")");

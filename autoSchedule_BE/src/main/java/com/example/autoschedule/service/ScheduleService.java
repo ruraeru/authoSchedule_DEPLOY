@@ -6,6 +6,7 @@ import com.example.autoschedule.dto.ScheduleDto.ShiftBody;
 import com.example.autoschedule.dto.TimeText;
 import com.example.autoschedule.entity.*;
 import com.example.autoschedule.exception.ApiException;
+import com.example.autoschedule.exception.ApiExceptionHandler;
 import com.example.autoschedule.repository.*;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -38,6 +39,7 @@ public class ScheduleService {
     private final WorkerRepository workerRepository;
     private final PartRepository partRepository;
     private final WorkerAvailabilityRepository availabilityRepository;
+    private final ReportService reportService;
 
     // ---------------------------------------------------------------- 조회
 
@@ -45,14 +47,15 @@ public class ScheduleService {
     public List<ScheduleDto.Response> list(Long userId) {
         // 매장이 아직 없으면(가입 직후 매장 조회와 동시에 불릴 때) 빈 목록
         return storeRepository.findByUserId(userId)
-                .map(store -> scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId()).stream()
-                        .map(ScheduleDto.Response::from).toList())
+                .map(store -> reportService.toResponses(store,
+                        scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId())))
                 .orElse(List.of());
     }
 
     @Transactional(readOnly = true)
     public ScheduleDto.Response get(Long userId, Long scheduleId) {
-        return ScheduleDto.Response.from(ownedSchedule(userId, scheduleId));
+        Schedule schedule = ownedSchedule(userId, scheduleId);
+        return reportService.toResponse(schedule.getStore(), schedule);
     }
 
     // ---------------------------------------------------------------- 생성 / 확정
@@ -76,8 +79,8 @@ public class ScheduleService {
         schedule.setUpdatedAt(LocalDateTime.now());
 
         if (req.isPrefillFixed()) prefillFixedStaff(store, schedule, ym);
-        recompute(schedule);
-        return ScheduleDto.Response.from(scheduleRepository.save(schedule));
+        reportService.refresh(store, schedule);
+        return reportService.toResponse(store, scheduleRepository.save(schedule));
     }
 
     /** 확정본도 지울 수 있다. 근무·연차는 cascade 로 함께 지워진다. */
@@ -86,12 +89,30 @@ public class ScheduleService {
         scheduleRepository.delete(ownedSchedule(userId, scheduleId));
     }
 
+    /** 확정. 매장 락으로 같은 달 확정을 줄 세워, 동시에 두 개가 확정되지 않게 한다. */
     @Transactional
     public ScheduleDto.Response confirm(Long userId, Long scheduleId) {
-        Schedule schedule = ownedSchedule(userId, scheduleId);
+        Store store = storeRepository.findWithLockByUserId(userId)
+                .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
+        Schedule schedule = scheduleRepository.findByIdAndStoreId(scheduleId, store.getId())
+                .orElseThrow(() -> ApiException.notFound("근무표를 찾을 수 없습니다."));
+        requireConfirmable(schedule, scheduleRepository.findByStoreIdAndTargetYearMonthAndStatus(
+                store.getId(), schedule.getTargetYearMonth(), Schedule.Status.CONFIRMED));
         schedule.setStatus(Schedule.Status.CONFIRMED);
         schedule.setUpdatedAt(LocalDateTime.now());
-        return ScheduleDto.Response.from(schedule);
+        scheduleRepository.flush(); // version 증가를 응답에 반영
+        return reportService.toResponse(store, schedule);
+    }
+
+    /** 시간 미정 근무가 없고, 같은 달에 다른 확정본이 없어야 확정할 수 있다. */
+    static void requireConfirmable(Schedule schedule, List<Schedule> confirmedSameMonth) {
+        if (schedule.getShifts().stream().anyMatch(s -> s.getStatus() == Shift.Status.TENTATIVE)) {
+            throw ApiException.conflict("시간 미정 근무가 있어 확정할 수 없습니다. 출퇴근 시간을 모두 정해 주세요.");
+        }
+        if (confirmedSameMonth.stream().anyMatch(c -> !c.getId().equals(schedule.getId()))) {
+            throw ApiException.conflict(schedule.getTargetYearMonth()
+                    + " 근무표는 이미 확정된 것이 있습니다. 기존 확정본을 삭제한 뒤 확정해 주세요.");
+        }
     }
 
     // ---------------------------------------------------------------- 에디터 저장 (통째 교체)
@@ -104,24 +125,34 @@ public class ScheduleService {
     @Transactional
     public ScheduleDto.Response saveAll(Long userId, Long scheduleId, ScheduleDto.SaveShiftsRequest req) {
         Schedule schedule = editableSchedule(userId, scheduleId);
+        if (req.getVersion() != null && req.getVersion() != schedule.getVersion()) {
+            throw ApiException.conflict(ApiExceptionHandler.STALE_SCHEDULE);
+        }
         Lookup lookup = lookup(schedule.getStore().getId());
+        Map<String, Shift> existing = schedule.getShifts().stream()
+                .collect(Collectors.toMap(Shift::getId, s -> s));
 
         List<Shift> incoming = new ArrayList<>();
         Set<String> leaveKeys = new HashSet<>();
         for (LeaveBody l : nullSafe(req.getLeaves())) {
             Shift leave = normalizeLeave(l, lookup.worker(l.getStaffId()));
+            requireInMonth(schedule, leave);
             leaveKeys.add(leave.getWorker().getId() + "|" + leave.getWorkDate());
             incoming.add(leave);
         }
         for (ShiftBody b : nullSafe(req.getShifts())) {
             Worker worker = lookup.worker(b.getStaffId());
             Shift s = normalize(b, worker, lookup.part(b.getPartId()));
+            requireInMonth(schedule, s);
+            // 이미 저장된 근무가 그대로면(나중에 휴무가 추가됐어도) 다시 막지 않는다.
+            Shift stored = existing.get(s.getId());
+            boolean unchanged = stored != null && stored.getWorker().getId().equals(worker.getId())
+                    && stored.getWorkDate().equals(s.getWorkDate());
+            if (!unchanged) requireNotDayOff(worker, s.getWorkDate());
             if (!leaveKeys.contains(worker.getId() + "|" + s.getWorkDate())) incoming.add(s);
         }
 
         Set<String> seen = new HashSet<>();
-        Map<String, Shift> existing = schedule.getShifts().stream()
-                .collect(Collectors.toMap(Shift::getId, s -> s));
         for (Shift s : incoming) {
             if (!seen.add(s.getId())) throw ApiException.badRequest("중복된 근무 ID가 있습니다.");
             if (!existing.containsKey(s.getId()) && shiftRepository.existsById(s.getId())) {
@@ -138,7 +169,8 @@ public class ScheduleService {
             else copyInto(managed, s);
         }
         touch(schedule);
-        return ScheduleDto.Response.from(schedule);
+        scheduleRepository.flush(); // version 증가를 응답에 반영
+        return reportService.toResponse(schedule.getStore(), schedule);
     }
 
     // ---------------------------------------------------------------- 개별 근무 블록
@@ -148,6 +180,8 @@ public class ScheduleService {
         Schedule schedule = editableSchedule(userId, scheduleId);
         Lookup lookup = lookup(schedule.getStore().getId());
         Shift s = normalize(body, lookup.worker(body.getStaffId()), lookup.part(body.getPartId()));
+        requireInMonth(schedule, s);
+        requireNotDayOff(s.getWorker(), s.getWorkDate());
         if (shiftRepository.existsById(s.getId())) throw ApiException.badRequest("이미 사용 중인 근무 ID입니다.");
 
         validateWith(schedule, null, s);
@@ -164,6 +198,8 @@ public class ScheduleService {
         body.setId(shiftId);
         Shift candidate = normalize(body, lookup.worker(body.getStaffId()), lookup.part(body.getPartId()));
 
+        requireInMonth(schedule, candidate);
+        requireNotDayOff(candidate.getWorker(), candidate.getWorkDate());
         validateWith(schedule, shiftId, candidate);
         copyInto(target, candidate);
         touch(schedule);
@@ -185,6 +221,7 @@ public class ScheduleService {
         Schedule schedule = editableSchedule(userId, scheduleId);
         Lookup lookup = lookup(schedule.getStore().getId());
         Shift leave = normalizeLeave(body, lookup.worker(body.getStaffId()));
+        requireInMonth(schedule, leave);
         if (shiftRepository.existsById(leave.getId())) throw ApiException.badRequest("이미 사용 중인 근무 ID입니다.");
 
         schedule.getShifts().removeIf(s -> s.getWorker().getId().equals(leave.getWorker().getId())
@@ -281,6 +318,20 @@ public class ScheduleService {
         return s;
     }
 
+    /** 근무·연차 날짜는 근무표의 달 안이어야 한다. */
+    static void requireInMonth(Schedule schedule, Shift s) {
+        if (!YearMonth.from(s.getWorkDate()).toString().equals(schedule.getTargetYearMonth())) {
+            throw ApiException.badRequest(schedule.getTargetYearMonth() + " 근무표 기간 밖의 날짜입니다: " + s.getWorkDate());
+        }
+    }
+
+    /** 휴무 요청일에는 근무를 넣을 수 없다. */
+    static void requireNotDayOff(Worker worker, LocalDate date) {
+        if (worker.getDaysOff().contains(date)) {
+            throw ApiException.conflict(worker.getName() + "님의 휴무 요청일입니다: " + date);
+        }
+    }
+
     private static void requireQuarterHour(LocalTime t, Worker worker) {
         if (t != null && (t.getMinute() % 15 != 0 || t.getSecond() != 0)) {
             throw ApiException.badRequest(worker.getName() + "님의 출퇴근 시각은 15분 단위로 입력하세요.");
@@ -358,29 +409,9 @@ public class ScheduleService {
 
     // ---------------------------------------------------------------- 통계
 
-    /**
-     * total_work_hours / expected_labor_cost / holiday_pay_target_count 재계산.
-     * 인건비는 {@link LaborCostCalculator}(기본급 + 주휴수당 + 5인 이상 가산수당)와 같은 공식이다.
-     * 이웃 달 근무는 모르므로 달에 걸친 주는 근사치이며, 정확한 값은 리포트(ReportService)가 계산한다.
-     */
-    public static void recompute(Schedule schedule) {
-        Map<Long, LaborCostCalculator.WorkerInfo> workers = new LinkedHashMap<>();
-        for (Shift s : schedule.getShifts()) {
-            Worker w = s.getWorker();
-            workers.putIfAbsent(w.getId(), new LaborCostCalculator.WorkerInfo(w.getId(), w.getName(), w.isFullTime(),
-                    w.getHourlyWage()));
-        }
-        LaborCostCalculator.Result r = LaborCostCalculator.calculate(
-                YearMonth.parse(schedule.getTargetYearMonth()),
-                schedule.getStore().getScale() == Store.Scale.OVER_5,
-                workers.values(), LaborCostCalculator.payBlocks(schedule.getShifts()));
-
-        schedule.setTotalWorkHours((int) Math.round(r.workMinutes() / 60.0));
-        schedule.setExpectedLaborCost((int) r.total());
-        schedule.setHolidayPayTargetCount(r.holidayPayTargetCount());
-    }
+    // total_work_hours / expected_labor_cost / holiday_pay_target_count 는 리포트와 같은 계산(ReportService)으로 채운다.
     private void touch(Schedule schedule) {
-        recompute(schedule);
+        reportService.refresh(schedule.getStore(), schedule);
         schedule.setUpdatedAt(LocalDateTime.now());
     }
 

@@ -5,7 +5,7 @@ import { api } from '../api';
 import { keys, useStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
-import { Button, Card, cx, Loading } from '../components/ui';
+import { Button, Card, cx, QueryState } from '../components/ui';
 import { addMonths, md, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 import type { GenerateRequest } from '../types';
 
@@ -14,7 +14,7 @@ const STEPS = ['매장 조건·가능 시간 분석', '직원 출근 시간 배�
 const STEP_AT = [0, 25, 55, 80];
 
 /**
- * shortcut: AI는 한 번에 답을 돌려줘서 실제 진행률을 알 수 없다. 걸린 시간으로 추정한다
+ * AI 엔진 전용. shortcut: AI는 한 번에 답을 돌려줘서 실제 진행률을 알 수 없다. 걸린 시간으로 추정한다
  * (실측 1~3분: 60초에 약 60%, 2분에 약 82%, 끝나기 전엔 95%를 넘지 않음). 실제 진행률이 필요하면 스트리밍 응답으로 바꾼다.
  */
 const estimate = (sec: number) => 95 * (1 - Math.exp(-sec / 60));
@@ -46,8 +46,9 @@ export function Section({ title, children }: { title: string; children: ReactNod
 }
 
 export default function Generate() {
-  const { data: staff } = useStaff();
-  const { data: store } = useStore();
+  const staffQ = useStaff();
+  const storeQ = useStore();
+  const [staff, store] = [staffQ.data, storeQ.data];
   const navigate = useNavigate();
   const qc = useQueryClient();
   const thisMonth = monthOf(ymd(new Date()));
@@ -56,6 +57,7 @@ export default function Generate() {
     periodStart: months[1],
     weeklyHolidayPay: 'MINIMIZE',
     priority: 'FAIRNESS',
+    engine: 'RULE',
   });
   const [elapsed, setElapsed] = useState(0);
 
@@ -76,11 +78,12 @@ export default function Generate() {
   const pct = estimate(elapsed);
   const step = STEP_AT.filter((at) => pct >= at).length - 1;
 
-  if (!staff || !store) return <Loading />;
+  if (!staff || !store) return <QueryState queries={[staffQ, storeQ]} />;
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
   const set = (p: Partial<GenerateRequest>) => setReq((r) => ({ ...r, ...p }));
 
-  if (gen.isPending)
+  // 규칙 기반 생성은 1초 안에 끝나서 긴 대기 화면은 AI일 때만 띄운다
+  if (gen.isPending && gen.variables?.engine === 'AI')
     return (
       <Card className="mx-auto mt-10 max-w-md p-8">
         <h1 className="text-lg font-bold">AI가 근무표를 만들고 있어요</h1>
@@ -123,7 +126,7 @@ export default function Generate() {
 
   return (
     <div className="max-w-3xl">
-      <PageHeader title="AI 근무표 생성" sub="조건을 고르면 AI가 직원 근무를 정하고 알바생은 고른 파트에 배치합니다. 구성원 이름은 빼고 번호로만 전달합니다." />
+      <PageHeader title="자동 생성" sub="조건을 고르면 직원 고정 근무를 깔고, 알바생은 가능한 파트 안에서 필요한 인원만 배치합니다. 바로 만들어져요." />
       <Card className="space-y-7 p-6">
         <Section title="기간">
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -144,11 +147,18 @@ export default function Generate() {
             <Choice active={req.priority === 'COST'} onClick={() => set({ priority: 'COST' })} title="인건비 절감" desc="필요 인원만큼만 최소 배치" />
           </div>
         </Section>
-        {gen.error && <p className="text-sm text-danger">생성 실패: {gen.error.message}</p>}
+        <label className="flex cursor-pointer items-start gap-3 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={req.engine === 'AI'} onChange={(e) => set({ engine: e.target.checked ? 'AI' : 'RULE' })} />
+          <span>
+            <span className="block font-medium">AI로 생성 (선택)</span>
+            <span className="block text-xs text-muted">몇 분 걸리고 실패할 수 있어요. 구성원 이름은 빼고 번호로만 전달합니다.</span>
+          </span>
+        </label>
+        {gen.error && <p role="alert" className="text-sm text-danger">생성 실패: {gen.error.message}</p>}
         <div className="flex items-center justify-end gap-3">
           {!staff.length && <span className="text-sm text-muted">직원·알바생을 먼저 등록하세요.</span>}
-          <Button variant="primary" onClick={() => gen.mutate(req)} disabled={!staff.length}>
-            근무표 생성
+          <Button variant="primary" onClick={() => gen.mutate(req)} disabled={!staff.length || gen.isPending}>
+            {gen.isPending ? '만드는 중…' : req.engine === 'AI' ? 'AI로 생성' : '자동 생성'}
           </Button>
         </div>
       </Card>

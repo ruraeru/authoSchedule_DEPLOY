@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { errorsByShift } from '../../lib/issues';
 import { minBreakFor, placeBreak } from '../../lib/rules';
 import { dayLabel, fromMin, toMin } from '../../lib/time';
+import { useValidation } from '../../lib/useValidation';
 import { useEditor } from '../../store/editor';
 import type { Shift, Staff, Store } from '../../types';
 import { Button, Field, inputClass, Modal, Segmented } from '../../components/ui';
@@ -16,10 +18,25 @@ const TIMES = Array.from({ length: (24 - 6) * 4 + 1 }, (_, i) => fromMin(6 * 60 
 
 type Mode = 'work' | 'leave' | 'off';
 
-export default function ShiftDialog({ target, staff, store, onClose }: { target: DialogTarget; staff: Staff[]; store: Store; onClose: () => void }) {
+type Props = { target: DialogTarget; staff: Staff[]; store: Store; onClose: () => void };
+
+export default function ShiftDialog(props: Props) {
+  // 구성원이 없으면 고를 사람이 없다
+  if (!props.staff.length)
+    return (
+      <Modal title="근무 추가" onClose={props.onClose} footer={<Button onClick={props.onClose}>닫기</Button>}>
+        <p className="text-sm text-muted">먼저 직원·알바생 관리에서 구성원을 등록해 주세요.</p>
+      </Modal>
+    );
+  return <ShiftForm {...props} />;
+}
+
+function ShiftForm({ target, staff, store, onClose }: Props) {
   const edit = useEditor((s) => s.edit);
   const draft = useEditor((s) => s.draft)!;
+  const v = useValidation(draft, staff, store);
   const { shift, date } = target;
+  const problems = (shift && v && errorsByShift(v.issues).get(shift.id)) || [];
   const firstPart = store.parts.find((p) => p.id === target.partId);
 
   const [staffId, setStaffId] = useState(shift?.staffId ?? target.staffId ?? staff.find((s) => s.employmentType === (firstPart ? 'PART_TIME' : 'FULL_TIME'))?.id ?? staff[0].id);
@@ -98,6 +115,16 @@ export default function ShiftDialog({ target, staff, store, onClose }: { target:
         </>
       }
     >
+      {problems.length > 0 && (
+        <div role="alert" className="rounded-control bg-danger-subtle px-4 py-3 text-sm text-danger">
+          <p className="font-medium">규칙 위반</p>
+          <ul className="mt-1 list-disc pl-4">
+            {problems.map((m) => (
+              <li key={m}>{m}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <Field label="구성원">
         <select className={inputClass} value={staffId} onChange={(e) => setStaffId(Number(e.target.value))} disabled={!!shift}>
           {staff.map((s) => (

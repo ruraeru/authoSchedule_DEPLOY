@@ -3,6 +3,7 @@ package com.example.autoschedule.dto;
 import com.example.autoschedule.entity.User;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -23,6 +24,7 @@ public class UserDto {
         @NotBlank
         @Email
         @Size(max = 100)
+        @Pattern(regexp = "[\\x21-\\x7E]+")
         private String email;
 
         @NotBlank
@@ -35,6 +37,9 @@ public class UserDto {
     @NoArgsConstructor
     public static class LoginRequest {
         @NotBlank
+        @Email
+        @Size(max = 100)
+        @Pattern(regexp = "[\\x21-\\x7E]+") // 인쇄 가능한 ASCII 만: 악센트 변형 주소로 잠금을 피하지 못하게
         private String email;
 
         @NotBlank

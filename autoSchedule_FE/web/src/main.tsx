@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import Layout from './components/Layout';
+import RouteError from './components/RouteError';
 import './index.css';
 import Dashboard from './pages/Dashboard';
 import AuthPage from './pages/Auth';
@@ -19,23 +20,25 @@ import Templates from './pages/Templates';
 const queryClient = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } });
 
 const router = createBrowserRouter([
-  { path: '/login', element: <AuthPage mode="login" /> },
-  { path: '/signup', element: <AuthPage mode="signup" /> },
-  { path: '/onboarding', element: <Onboarding /> },
-  {
-    element: <Layout />,
-    children: [
-      { path: '/', element: <Dashboard /> },
-      { path: '/schedules', element: <Schedules /> },
-      { path: '/schedules/new', element: <Generate /> },
-      { path: '/schedules/manual', element: <CreateSchedule /> },
-      { path: '/schedules/:id', element: <ScheduleEditor /> },
-      { path: '/staff', element: <StaffPage /> },
-      { path: '/templates', element: <Templates /> },
-      { path: '/settings', element: <Settings /> },
-      { path: '*', element: <NotFound /> },
-    ],
-  },
+  { errorElement: <RouteError />, children: [
+    { path: '/login', element: <AuthPage mode="login" /> },
+    { path: '/signup', element: <AuthPage mode="signup" /> },
+    { path: '/onboarding', element: <Onboarding /> },
+    {
+      element: <Layout />,
+      children: [
+        { path: '/', element: <Dashboard /> },
+        { path: '/schedules', element: <Schedules /> },
+        { path: '/schedules/new', element: <Generate /> },
+        { path: '/schedules/manual', element: <CreateSchedule /> },
+        { path: '/schedules/:id', element: <ScheduleEditor /> },
+        { path: '/staff', element: <StaffPage /> },
+        { path: '/templates', element: <Templates /> },
+        { path: '/settings', element: <Settings /> },
+        { path: '*', element: <NotFound /> },
+      ],
+    },
+  ] },
 ]);
 
 createRoot(document.getElementById('root')!).render(

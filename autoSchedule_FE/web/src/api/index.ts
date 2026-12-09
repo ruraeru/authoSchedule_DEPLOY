@@ -2,17 +2,23 @@
 import type { GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
+import { failure, netFetch } from './errors';
 
 /** 진행 중인 토큰 재발급. 리프레시 토큰은 쓰면 바뀌므로 동시에 난 401들이 한 번만 재발급하게 공유한다 */
 let refreshing: Promise<boolean> | null = null;
+// 401만 세션 만료(false). 네트워크 오류·5xx 등은 던져서 로그인은 유지한 채 다시 시도할 수 있게 한다
 const refresh = () =>
-  (refreshing ??= fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
-    .then((r) => r.ok, () => false)
+  (refreshing ??= netFetch('/api/auth/refresh', { method: 'POST', credentials: 'include' })
+    .then(async (r) => {
+      if (r.ok) return true;
+      if (r.status === 401) return false;
+      throw await failure(r);
+    })
     .finally(() => setTimeout(() => (refreshing = null))));
 
 async function http<T>(method: string, path: string, body?: unknown): Promise<T> {
   const send = () =>
-    fetch(`/api${path}`, {
+    netFetch(`/api${path}`, {
       method,
       credentials: 'include',
       headers: body ? { 'Content-Type': 'application/json' } : undefined,
@@ -27,7 +33,7 @@ async function http<T>(method: string, path: string, body?: unknown): Promise<T>
       throw new Error('로그인이 만료되었습니다. 다시 로그인해 주세요.');
     }
   }
-  if (!res.ok) throw new Error((await res.text()) || `${res.status} ${res.statusText}`);
+  if (!res.ok) throw await failure(res);
   return res.status === 204 ? (undefined as T) : res.json();
 }
 
@@ -43,7 +49,7 @@ export const api = {
 
   listSchedules: (): Promise<Schedule[]> => http('GET', '/schedules'),
   getSchedule: (id: number): Promise<Schedule> => http('GET', `/schedules/${id}`),
-  saveSchedule: (id: number, body: Pick<Schedule, 'shifts' | 'leaves'>): Promise<Schedule> =>
+  saveSchedule: (id: number, body: Pick<Schedule, 'shifts' | 'leaves' | 'version'>): Promise<Schedule> =>
     http('PUT', `/schedules/${id}/shifts`, body),
   confirmSchedule: (id: number): Promise<Schedule> =>
     http('POST', `/schedules/${id}/confirm`),

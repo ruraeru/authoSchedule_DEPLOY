@@ -4,7 +4,7 @@ import { api } from '../api';
 import { keys, useStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
-import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, Loading, Segmented } from '../components/ui';
+import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
 import { sortParts } from '../lib/rules';
 import { DAY_LABELS } from '../lib/time';
 import type { EmploymentType, Part, Staff, WorkTime } from '../types';
@@ -31,12 +31,13 @@ const blank = (type: EmploymentType): Staff => ({
 });
 
 export default function StaffPage() {
-  const { data: staff } = useStaff();
-  const { data: store } = useStore();
+  const staffQ = useStaff();
+  const storeQ = useStore();
+  const [staff, store] = [staffQ.data, storeQ.data];
   const [filter, setFilter] = useState<Filter>('ALL');
   const [editing, setEditing] = useState<Staff | null>(null);
 
-  if (!staff || !store) return <Loading />;
+  if (!staff || !store) return <QueryState queries={[staffQ, storeQ]} />;
   const list = staff.filter((s) => filter === 'ALL' || s.employmentType === filter);
   const count = (t: EmploymentType) => staff.filter((s) => s.employmentType === t).length;
 
@@ -44,7 +45,7 @@ export default function StaffPage() {
     <div>
       <PageHeader
         title="직원·알바생 관리"
-        sub="직원은 요일별 고정 근무 시각으로, 알바생은 파트 단위로 배치합니다."
+        sub="직원은 요일별 고정 근무 시각으로, 알바생은 가능한 파트 안에서 필요한 인원만 배치합니다."
         actions={
           <Button variant="primary" onClick={() => setEditing(blank(filter === 'FULL_TIME' ? 'FULL_TIME' : 'PART_TIME'))}>
             <Icon name="plus" />
@@ -192,9 +193,9 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
       )}
 
       <div>
-        <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-caption font-medium">{full ? '고정 근무 요일·시간' : '근무 파트'}</span>
-          <span className="text-micro text-muted">{full ? '요일을 눌러 근무·쉼 전환' : '요일·파트 이름을 누르면 한 줄 전체 전환'}</span>
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+          <span className="text-caption font-medium">{full ? '고정 근무 요일·시간' : '가능한 근무 파트'}</span>
+          <span className="text-micro text-muted">{full ? '요일을 눌러 근무·쉼 전환' : '자동 생성은 여기서 고른 파트 안에서 필요한 인원만 배치합니다. 요일·파트 이름을 누르면 한 줄 전체 전환'}</span>
         </div>
         {full ? (
           <div className="space-y-1.5">

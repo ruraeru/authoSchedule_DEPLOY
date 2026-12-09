@@ -35,6 +35,9 @@ public class AiSchedulePipeline {
     /** 보정(재생성) 최대 횟수. 첫 호출은 별도. */
     public static final int MAX_CORRECTIONS = 2;
 
+    /** 남은 예산이 이보다 적으면 보정·형식 재요청 호출을 시작하지 않는다. */
+    static final long MIN_REMAINING_MILLIS = 30_000;
+
     public record AcceptedLine(long staffId, LocalDate date, Long partId, int startMin, int endMin) {}
 
     public record Result(List<AcceptedLine> lines, String notes, int unfilledCount, int removedCount,
@@ -86,9 +89,18 @@ public class AiSchedulePipeline {
                         AiPromptBuilder.PROMPT_VERSION, calls, corrections, clock.getAsLong() - t0);
                 return new Result(checked.lines, out.notes(), unfilled, 0, calls, corrections);
             }
-            if (corrections >= MAX_CORRECTIONS || overBudget(t0)) {
+            if (corrections >= MAX_CORRECTIONS || !canStartCall(t0)) {
                 List<AcceptedLine> kept = new ArrayList<>(checked.lines);
+                checked.violations.forEach(v -> log.warn("AI line rejected: storeId={} month={} reason={}",
+                        ctx.storeId(), ctx.month(), v));
                 int removed = dropUntilValid(ctx, kept);
+                List<ShiftValidator.Violation> left = collectViolations(ctx, kept);
+                if (!left.isEmpty()) { // 위 루프가 풀지 못한 위반(blockIds 없음 등)은 하드 제약을 어긴 채 저장하지 않는다
+                    left.forEach(v -> log.warn("AI schedule violation remains: storeId={} month={} reason={}",
+                            ctx.storeId(), ctx.month(), v.message()));
+                    throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
+                }
                 log.warn("AI schedule still violating after {} corrections; dropped {} lines. promptVersion={} ms={}",
                         corrections, removed + checked.violations.size(), AiPromptBuilder.PROMPT_VERSION,
                         clock.getAsLong() - t0);
@@ -106,22 +118,30 @@ public class AiSchedulePipeline {
     private record Parsed(AiOutput output, String raw, int calls) {}
 
     private Parsed callAndParse(List<Turn> turns, long t0) {
-        String raw = client.generate(AiPromptBuilder.SYSTEM_PROMPT, turns, AiPromptBuilder.responseSchema());
+        // 첫 호출은 클라이언트 기본 제한을 그대로 쓴다(예산보다 길 수 있다). 이후 호출은 남은 예산을 넘지 못한다.
+        String raw = turns.size() == 1
+                ? client.generate(AiPromptBuilder.SYSTEM_PROMPT, turns, AiPromptBuilder.responseSchema())
+                : client.generate(AiPromptBuilder.SYSTEM_PROMPT, turns, AiPromptBuilder.responseSchema(), remaining(t0));
         AiOutput out = tryParse(raw);
         if (out != null) return new Parsed(out, raw, 1);
-        if (overBudget(t0)) throw new ApiException(HttpStatus.BAD_GATEWAY, "AI 응답을 해석하지 못했습니다. 다시 시도하세요.");
+        if (!canStartCall(t0)) throw new ApiException(HttpStatus.BAD_GATEWAY, "AI 응답을 해석하지 못했습니다. 다시 시도하세요.");
 
         List<Turn> retry = new ArrayList<>(turns);
         retry.add(Turn.model(raw));
         retry.add(Turn.user(AiPromptBuilder.formatErrorMessage("JSON 파싱 실패")));
-        String raw2 = client.generate(AiPromptBuilder.SYSTEM_PROMPT, retry, AiPromptBuilder.responseSchema());
+        String raw2 = client.generate(AiPromptBuilder.SYSTEM_PROMPT, retry, AiPromptBuilder.responseSchema(), remaining(t0));
         AiOutput out2 = tryParse(raw2);
         if (out2 == null) throw new ApiException(HttpStatus.BAD_GATEWAY, "AI 응답을 해석하지 못했습니다. 다시 시도하세요.");
         return new Parsed(out2, raw2, 2);
     }
 
-    private boolean overBudget(long t0) {
-        return clock.getAsLong() - t0 >= budgetMillis;
+    private java.time.Duration remaining(long t0) {
+        return java.time.Duration.ofMillis(budgetMillis - (clock.getAsLong() - t0));
+    }
+
+    /** 남은 예산이 MIN_REMAINING_MILLIS 보다 적으면 새 호출을 시작하지 않는다(시작하면 클라이언트 제한까지 붙잡힌다). */
+    private boolean canStartCall(long t0) {
+        return budgetMillis - (clock.getAsLong() - t0) >= MIN_REMAINING_MILLIS;
     }
 
     private AiOutput tryParse(String raw) {
@@ -134,7 +154,9 @@ public class AiSchedulePipeline {
             if (out == null || out.shifts() == null) return null;
             return out;
         } catch (RuntimeException e) {
-            log.warn("AI response parse failed: {}", e.getMessage());
+            String clipped = raw.length() > 200 ? raw.substring(0, 200) : raw;
+            log.warn("AI response parse failed: rawLength={} snippet={} error={}", raw.length(),
+                    clipped.replaceAll("\\s+", " "), e.getMessage());
             return null;
         }
     }
@@ -256,17 +278,23 @@ public class AiSchedulePipeline {
     }
 
     /** 마지막 시도: 위반이 풀릴 때까지 위반에 걸린 줄을 하나씩 버린다. 버린 줄 수를 돌려준다. */
-    private static int dropUntilValid(AiContext ctx, List<AcceptedLine> lines) {
+    private int dropUntilValid(AiContext ctx, List<AcceptedLine> lines) {
         int removed = 0;
         while (!lines.isEmpty()) {
-            List<ShiftValidator.Violation> vs = ShiftValidator.collect(toBlocks(ctx, lines));
+            List<ShiftValidator.Violation> vs = collectViolations(ctx, lines);
             if (vs.isEmpty()) break;
             List<String> ids = vs.get(0).blockIds();
-            if (ids.isEmpty()) break;
+            if (ids.isEmpty()) break; // 호출한 쪽이 다시 검증해 남은 위반을 처리한다
             int index = Integer.parseInt(ids.get(ids.size() - 1).substring("ai-".length()));
+            log.warn("AI line dropped: storeId={} month={} reason={}", ctx.storeId(), ctx.month(), vs.get(0).message());
             lines.remove(index);
             removed++;
         }
         return removed;
+    }
+
+    /** 테스트에서 바꿔 끼울 수 있게 분리했다. */
+    List<ShiftValidator.Violation> collectViolations(AiContext ctx, List<AcceptedLine> lines) {
+        return ShiftValidator.collect(toBlocks(ctx, lines));
     }
 }

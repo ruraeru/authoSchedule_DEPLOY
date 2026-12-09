@@ -53,11 +53,9 @@ export function breakRange(s: Shift): [number, number] | null {
   return [st, st + s.breakMinutes];
 }
 
-/** [t, t+SLOT) 구간에 실제로 일하는지 (휴게 제외) */
+/** [t, t+SLOT) 구간에 근무가 걸쳐 있는지. 휴게는 빼지 않는다: 혼자 서는 파트는 휴게 때마다 인원 부족으로 잡히고, 서버 자동 생성도 근무 단위로 센다 */
 export function isWorking(s: Shift, t: number) {
-  if (t < toMin(s.start) || t + SLOT > toMin(s.end)) return false;
-  const br = breakRange(s);
-  return !(br && t < br[1] && t + SLOT > br[0]);
+  return t >= toMin(s.start) && t + SLOT <= toMin(s.end);
 }
 
 // ---------- 커버리지 ----------
@@ -177,8 +175,6 @@ export interface StaffWeek {
   leaveMin: number;
   overtimeMin: number;
   weeklyHoliday: boolean;
-  holidayPay: number;
-  cost: number;
 }
 
 /** dates: 집계할 한 주(월~일)의 날짜. 달 경계에 걸린 주는 그 달 날짜만 센다 */
@@ -198,10 +194,8 @@ export function staffWeek(staff: Staff, schedule: Schedule, store: Store, dates:
   }
 
   // 주휴: 1주 소정근로 15시간 이상. 연차일은 출근으로 본다.
-  const weeklyHoliday = work + leaveMin >= WEEKLY_HOLIDAY_MIN;
-  const holidayPay = weeklyHoliday ? (Math.min(work + leaveMin, WEEK_LIMIT) / WEEK_LIMIT) * 8 * staff.hourlyWage : 0;
-  const premium = store.size === 'OVER_5' ? (overtimeMin / 60) * staff.hourlyWage * 0.5 : 0;
-  const cost = ((work + leaveMin) / 60) * staff.hourlyWage + holidayPay + premium;
+  // 서버 규칙: 월요일이 그 달에 있는 주만 센다. 월 첫 주가 월요일 앞에서 잘린 토막 주는 주휴 없음
+  const weeklyHoliday = dayIndex(dates[0]) === 0 && work + leaveMin >= WEEKLY_HOLIDAY_MIN;
 
   return {
     staffId: staff.id,
@@ -210,8 +204,6 @@ export function staffWeek(staff: Staff, schedule: Schedule, store: Store, dates:
     leaveMin,
     overtimeMin,
     weeklyHoliday,
-    holidayPay,
-    cost,
   };
 }
 
@@ -222,7 +214,6 @@ export interface Validation {
   /** 주 첫 날짜 → 직원별 주간 집계 */
   weeks: Map<string, Map<number, StaffWeek>>;
   coverageByDate: Record<string, Slot[]>;
-  totals: { workMin: number; cost: number; holidayPay: number; weeklyHolidayCount: number };
   tentativeCount: number;
   canConfirm: boolean;
 }
@@ -293,18 +284,11 @@ export function validate(schedule: Schedule, staffList: Staff[], store: Store, d
       issues.push({ ruleId: 'S-01', severity: 'warning', message: `${dayLabel(date)} ${gapLabel(g)}`, date });
   }
 
-  const ws = [...weeks.values()].flatMap((m) => [...m.values()]);
   const tentativeCount = issues.filter((i) => i.ruleId === 'T-01').length;
   return {
     issues,
     weeks,
     coverageByDate,
-    totals: {
-      workMin: ws.reduce((a, w) => a + w.workMin + w.tentativeMin, 0),
-      cost: ws.reduce((a, w) => a + w.cost, 0),
-      holidayPay: ws.reduce((a, w) => a + w.holidayPay, 0),
-      weeklyHolidayCount: new Set(ws.filter((w) => w.weeklyHoliday && staffList.find((s) => s.id === w.staffId)?.employmentType === 'PART_TIME').map((w) => w.staffId)).size,
-    },
     tentativeCount,
     canConfirm: tentativeCount === 0,
   };

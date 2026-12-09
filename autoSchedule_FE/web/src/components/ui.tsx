@@ -1,5 +1,5 @@
 // Figma Design System 컴포넌트(Button, Badge, Avatar, SegmentItem, ShiftBlock, StatStrip, Modal)와 대응하는 공통 UI
-import { useEffect, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import Icon from './Icon';
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
@@ -81,6 +81,8 @@ export function Segmented<T extends string>({
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
+          aria-pressed={o.value === value}
           onClick={() => onChange(o.value)}
           className={cx(
             'h-8 shrink-0 rounded-full px-3.5 text-caption whitespace-nowrap transition-colors',
@@ -129,26 +131,46 @@ export function ShiftBlock({
       className={cx('block w-full rounded-md px-2.5 py-2 text-left leading-tight hover:brightness-[0.97]', blockClass[kind], problems && 'ring-2 ring-inset ring-danger', className)}
     >
       {problems && <span className="sr-only">규칙 위반: {problems.join(', ')}. </span>}
-      <span className="block truncate text-xs font-medium">{title}</span>
+      <span className="block truncate text-xs font-medium">
+        {problems && <span aria-hidden className="mr-1 font-bold text-danger">⚠ 위반</span>}
+        {title}
+      </span>
       {sub && <span className="mt-0.5 block truncate text-xs">{sub}</span>}
     </button>
   );
 }
 
 export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  const downOnBackdrop = useRef(false);
+  // 열릴 때 창 안으로 포커스를 옮기고, 닫힐 때 원래 있던 곳으로 돌려준다
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    dialog.current?.focus();
+    return () => prev?.focus?.();
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-4" onMouseDown={onClose}>
+    // 배경에서 누르고 배경에서 뗄 때만 닫는다 (입력 중 스치는 탭으로 내용이 날아가지 않게)
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-ink/30 p-4"
+      onMouseDown={(e) => (downOnBackdrop.current = e.target === e.currentTarget)}
+      onClick={(e) => {
+        if (downOnBackdrop.current && e.target === e.currentTarget) onClose();
+        downOnBackdrop.current = false;
+      }}
+    >
       <div
+        ref={dialog}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-card bg-surface shadow-modal"
-        onMouseDown={(e) => e.stopPropagation()}
+        className="max-h-[90vh] w-full max-w-[440px] overflow-y-auto rounded-card bg-surface shadow-modal outline-none"
       >
         <header className="flex items-center justify-between px-6 pt-5 pb-2">
           <h2 className="font-bold">{title}</h2>
@@ -195,4 +217,27 @@ export function StatStrip({ items }: { items: { label: string; value: ReactNode;
 
 export function Loading() {
   return <div className="p-10 text-sm text-muted">불러오는 중…</div>;
+}
+
+/** 오류 문구와 다시 시도 버튼. 데이터를 못 불러왔을 때 "불러오는 중…" 대신 보여준다 */
+export function ErrorState({ message, onRetry, busy }: { message: string; onRetry?: () => void; busy?: boolean }) {
+  return (
+    <div role="alert" className="flex flex-col items-start gap-3 p-10 text-sm">
+      <p className="text-danger">{message}</p>
+      {onRetry && (
+        <Button onClick={onRetry} disabled={busy}>
+          {busy ? '불러오는 중…' : '다시 시도'}
+        </Button>
+      )}
+    </div>
+  );
+}
+
+type QueryLike = { error: Error | null; isFetching: boolean; refetch: () => unknown };
+
+/** 첫 로딩 자리에 둔다: 실패한 조회가 있으면 오류와 다시 시도, 아니면 불러오는 중 */
+export function QueryState({ queries }: { queries: QueryLike[] }) {
+  const failed = queries.filter((q) => q.error);
+  if (!failed.length) return <Loading />;
+  return <ErrorState message={failed[0].error!.message} busy={failed.some((q) => q.isFetching)} onRetry={() => failed.forEach((q) => q.refetch())} />;
 }

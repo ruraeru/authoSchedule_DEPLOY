@@ -53,12 +53,8 @@ describe('예시 근무표 검증', () => {
     expect(v.weeks.get(dates[0])!.get(2)).toMatchObject({ workMin: 24 * 60, tentativeMin: 8 * 60, leaveMin: 8 * 60 });
   });
 
-  it('커버리지 부족: 오픈 혼자인 목·일 휴게 구간', () => {
-    const all = dates.flatMap((d) => gaps(v.coverageByDate[d]).map((g) => ({ d, ...g })));
-    expect(all).toEqual([
-      { d: '2026-11-05', start: 10 * 60, end: 10 * 60 + 30, shortage: 1 },
-      { d: '2026-11-08', start: 10 * 60, end: 10 * 60 + 30, shortage: 1 },
-    ]);
+  it('휴게 구간은 인원 부족으로 세지 않는다 (오픈 혼자인 목·일)', () => {
+    expect(dates.flatMap((d) => gaps(v.coverageByDate[d]))).toEqual([]);
   });
 });
 

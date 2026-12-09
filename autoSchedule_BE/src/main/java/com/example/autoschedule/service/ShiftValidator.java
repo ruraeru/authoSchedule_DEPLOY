@@ -19,10 +19,6 @@ import java.util.stream.Collectors;
  */
 public final class ShiftValidator {
 
-    static final int MINOR_LAST_END = 22 * 60;
-    static final int MINOR_DAILY_MAX = 7 * 60;
-    static final int MINOR_WEEKLY_MAX = 35 * 60;
-
     /**
      * @param blockIds 위반에 관련된 블록 id. 하나를 버려 위반을 풀어야 한다면 마지막 id 를 버린다.
      */
@@ -58,7 +54,7 @@ public final class ShiftValidator {
                     .collect(Collectors.groupingBy(b -> b.date().with(DayOfWeek.MONDAY), TreeMap::new, Collectors.toList()));
             weeks.forEach((monday, blocks) -> {
                 int net = blocks.stream().mapToInt(WorkBlock::netMinutes).sum();
-                if (net > MINOR_WEEKLY_MAX) {
+                if (net > LaborRules.on(monday).minorWeeklyMaxMin()) {
                     List<String> ids = blocks.stream()
                             .sorted(Comparator.comparing(WorkBlock::date)
                                     .thenComparing(b -> b.startMin() == null ? 0 : b.startMin()))
@@ -111,14 +107,15 @@ public final class ShiftValidator {
 
         List<WorkBlock> timed = working.stream().filter(WorkBlock::hasTime).toList();
         if (day.get(0).minor()) {
+            LaborRules rules = LaborRules.on(date);
             for (WorkBlock b : timed) {
-                if (b.endMin() > MINOR_LAST_END) {
+                if (b.endMin() > rules.nightStartMin()) {
                     out.add(new Violation(HttpStatus.BAD_REQUEST,
                             name + "님은 연소자라 22:00 이후에 근무할 수 없습니다. (" + date + ")", List.of(b.id())));
                 }
             }
             int net = timed.stream().mapToInt(WorkBlock::netMinutes).sum();
-            if (net > MINOR_DAILY_MAX) {
+            if (net > rules.minorDailyMaxMin()) {
                 out.add(new Violation(HttpStatus.BAD_REQUEST,
                         name + "님은 연소자라 하루 7시간을 초과해 근무할 수 없습니다. (" + date + ")",
                         timed.stream().map(WorkBlock::id).toList()));

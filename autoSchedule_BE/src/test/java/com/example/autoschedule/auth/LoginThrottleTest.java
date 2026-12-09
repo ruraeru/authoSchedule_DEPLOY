@@ -39,6 +39,42 @@ class LoginThrottleTest {
     }
 
     @Test
+    void ipLimitsApplyPerKindAndExpire() {
+        MutableClock clock = new MutableClock();
+        LoginThrottle t = new LoginThrottle(clock);
+        for (int i = 0; i < 19; i++) t.recordIpFailure(LoginThrottle.Kind.LOGIN, "1.1.1.1");
+        assertThatCode(() -> t.checkIp(LoginThrottle.Kind.LOGIN, "1.1.1.1")).doesNotThrowAnyException();
+        t.recordIpFailure(LoginThrottle.Kind.LOGIN, "1.1.1.1");
+        assertThatThrownBy(() -> t.checkIp(LoginThrottle.Kind.LOGIN, "1.1.1.1")).isInstanceOfSatisfying(ApiException.class,
+                e -> org.assertj.core.api.Assertions.assertThat(e.getStatus()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertThatCode(() -> t.checkIp(LoginThrottle.Kind.REFRESH, "1.1.1.1")).doesNotThrowAnyException();
+        assertThatCode(() -> t.checkIp(LoginThrottle.Kind.LOGIN, "2.2.2.2")).doesNotThrowAnyException();
+
+        clock.now = clock.now.plus(Duration.ofMinutes(11));
+        assertThatCode(() -> t.checkIp(LoginThrottle.Kind.LOGIN, "1.1.1.1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void signupAllowsFivePerHourPerIp() {
+        MutableClock clock = new MutableClock();
+        LoginThrottle t = new LoginThrottle(clock);
+        for (int i = 0; i < 5; i++) {
+            t.checkIp(LoginThrottle.Kind.SIGNUP, "1.1.1.1");
+            t.recordIpFailure(LoginThrottle.Kind.SIGNUP, "1.1.1.1");
+        }
+        assertThatThrownBy(() -> t.checkIp(LoginThrottle.Kind.SIGNUP, "1.1.1.1")).isInstanceOf(ApiException.class);
+        clock.now = clock.now.plus(Duration.ofMinutes(61));
+        assertThatCode(() -> t.checkIp(LoginThrottle.Kind.SIGNUP, "1.1.1.1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void mapStaysBounded() {
+        LoginThrottle t = new LoginThrottle(new MutableClock());
+        for (int i = 0; i < LoginThrottle.MAX_KEYS + 500; i++) t.recordFailure("u" + i + "@x");
+        org.assertj.core.api.Assertions.assertThat(t.size()).isLessThanOrEqualTo(LoginThrottle.MAX_KEYS);
+    }
+
+    @Test
     void resetClearsFailures() {
         LoginThrottle t = new LoginThrottle(new MutableClock());
         for (int i = 0; i < LoginThrottle.MAX_FAILURES; i++) t.recordFailure("a@x");

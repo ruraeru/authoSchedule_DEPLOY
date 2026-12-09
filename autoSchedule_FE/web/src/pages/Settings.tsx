@@ -4,13 +4,14 @@ import { api } from '../api';
 import { defaultStore } from '../api/defaults';
 import { keys, useStaff, useStore } from '../api/queries';
 import PageHeader from '../components/PageHeader';
-import { Button, Card, Loading } from '../components/ui';
+import { Button, Card, QueryState } from '../components/ui';
 import type { Store } from '../types';
 import { InfoRows, PartsCard, SizeRows, storeError } from './settings/fields';
 
 export default function Settings() {
-  const { data: store } = useStore();
-  const { data: staff } = useStaff();
+  const storeQ = useStore();
+  const staffQ = useStaff();
+  const [store, staff] = [storeQ.data, staffQ.data];
   const qc = useQueryClient();
   const [form, setForm] = useState<Store | null>(null);
   useEffect(() => setForm(store ?? null), [store]);
@@ -26,7 +27,7 @@ export default function Settings() {
     },
   });
 
-  if (!store || !form) return <Loading />;
+  if (!store || !form) return <QueryState queries={[storeQ]} />;
   const set = (p: Partial<Store>) => setForm({ ...form, ...p });
   const error = storeError(form);
   const dirty = JSON.stringify(form) !== JSON.stringify(store);
