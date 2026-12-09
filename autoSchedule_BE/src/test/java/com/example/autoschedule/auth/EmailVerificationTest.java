@@ -57,7 +57,7 @@ class EmailVerificationTest {
         when(mail.getIfAvailable()).thenReturn(sender);
         return new AccountService(users, refreshTokens, resetTokens, verifyTokens, stores,
                 mock(ScheduleRepository.class), mock(TemplateRepository.class), mock(WorkerRepository.class),
-                mock(CoverRequestRepository.class), encoder, new LoginThrottle(clock), mail,
+                mock(CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class), encoder, new LoginThrottle(clock), mail,
                 mailHost, "", "from@example.test", "https://example.test");
     }
 

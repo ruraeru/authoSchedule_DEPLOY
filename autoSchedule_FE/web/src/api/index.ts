@@ -1,5 +1,5 @@
 // REST API (PRD §10). Spring Boot 서버(/api)로 요청한다.
-import type { CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template, User } from '../types';
+import type { AttendanceMonth, AttendanceRow, CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, Template, User } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
 import { failure, netFetch } from './errors';
@@ -80,6 +80,15 @@ export const api = {
   /** 그 근무를 staffId 에게 넘긴다. 확정된 근무표가 바뀌고 두 사람에게 변경 내역이 남는다 */
   approveCoverRequest: (id: number, staffId: number): Promise<null> => http('POST', `/cover-requests/${id}/approve`, { staffId }),
   declineCoverRequest: (id: number): Promise<null> => http('POST', `/cover-requests/${id}/decline`),
+
+  /** 확정된 근무표의 달: 오늘까지 근무별 출퇴근 기록과 사람별 합계 */
+  getAttendance: (scheduleId: number): Promise<AttendanceMonth> => http('GET', `/attendance?scheduleId=${scheduleId}`),
+  /** 오늘 근무의 출퇴근 상태(대시보드) */
+  todayAttendance: (): Promise<AttendanceRow[]> => http('GET', '/attendance/today'),
+  /** 사장님이 시각을 넣거나 고친다. 기록은 사람·날짜·계획 시작(start)으로 가리킨다. clockOut 은 비워도 된다 */
+  saveAttendance: (body: { staffId: number; date: string; start: string; clockIn: string; clockOut: string }): Promise<AttendanceRow> =>
+    http('PUT', '/attendance', body),
+  deleteAttendance: (id: number): Promise<null> => http('DELETE', `/attendance/${id}`),
 
   getReport: (id: number): Promise<ScheduleReport> => http('GET', `/schedules/${id}/report`),
 

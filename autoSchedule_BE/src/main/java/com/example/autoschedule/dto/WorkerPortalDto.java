@@ -34,7 +34,7 @@ public class WorkerPortalDto {
     /** 확정 뒤 바뀐 내 근무 한 줄. kind: ADDED | REMOVED | CHANGED */
     public record Change(String changedAt, String kind, String date, String summary) {}
 
-    /** changes·coverRequests 는 본인 것만(최근 14일, 최신 먼저. 열린 대타 요청은 기간과 상관없이) */
+    /** changes·coverRequests 는 본인 것만(최근 14일, 최신 먼저. 열린 대타 요청은 기간과 상관없이). attendance 는 오늘(과 지금 누를 수 있는 어제·내일) 내 근무의 출퇴근 기록 */
     public record Schedules(List<Name> staff, List<StoreDto.PartItem> parts, List<Month> months, List<Change> changes,
-                            List<CoverRequestDto.Mine> coverRequests) {}
+                            List<CoverRequestDto.Mine> coverRequests, List<AttendanceDto.Mine> attendance) {}
 }

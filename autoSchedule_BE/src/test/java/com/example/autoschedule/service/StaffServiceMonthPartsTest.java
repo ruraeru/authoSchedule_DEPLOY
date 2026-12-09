@@ -31,7 +31,7 @@ class StaffServiceMonthPartsTest {
     final WorkerAvailabilityRepository availability = mock(WorkerAvailabilityRepository.class);
     final StaffService service = new StaffService(stores, workers, availability, mock(StoreService.class),
             mock(ShiftRepository.class), mock(ScheduleRepository.class), mock(ReportService.class),
-            mock(ScheduleChangeRepository.class), mock(CoverRequestRepository.class));
+            mock(ScheduleChangeRepository.class), mock(CoverRequestRepository.class), mock(com.example.autoschedule.repository.AttendanceRepository.class));
     final Store store = new Store();
     final Worker worker = new Worker();
 

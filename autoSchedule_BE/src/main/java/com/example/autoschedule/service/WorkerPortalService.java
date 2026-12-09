@@ -2,6 +2,7 @@ package com.example.autoschedule.service;
 
 import com.example.autoschedule.auth.LoginThrottle;
 import com.example.autoschedule.auth.jwt.JwtProvider;
+import com.example.autoschedule.dto.AttendanceDto;
 import com.example.autoschedule.dto.CoverRequestDto;
 import com.example.autoschedule.dto.ScheduleDto;
 import com.example.autoschedule.dto.WorkerPortalDto;
@@ -25,7 +26,7 @@ import java.util.List;
 
 /**
  * 알바생 링크: 계정 없이 매장 코드 + 이름 + 4자리 PIN 으로 들어온다.
- * 할 수 있는 일은 본인 가능 시간·휴무 요청 내기, 확정된 근무표 보기, 본인 근무의 대타 요청뿐이다.
+ * 할 수 있는 일은 본인 가능 시간·휴무 요청 내기, 확정된 근무표 보기, 본인 근무의 대타 요청과 출근·퇴근 누르기뿐이다.
  */
 @Service
 @RequiredArgsConstructor
@@ -43,6 +44,7 @@ public class WorkerPortalService {
     private final ScheduleRepository scheduleRepository;
     private final ScheduleChangeRepository changeRepository;
     private final CoverRequestService coverRequests;
+    private final AttendanceService attendance;
     private final StaffService staffService;
     private final StoreService storeService;
     private final PasswordEncoder passwordEncoder;
@@ -115,7 +117,7 @@ public class WorkerPortalService {
                 .stream().map(c -> new WorkerPortalDto.Change(c.getChangedAt().toString(), c.getKind(),
                         c.getWorkDate().toString(), c.getSummary())).toList();
         return new WorkerPortalDto.Schedules(names(store), storeService.partItems(store), months, changes,
-                coverRequests.mine(worker));
+                coverRequests.mine(worker), attendance.mine(worker));
     }
 
     /** 대타 요청: 본인 근무에만 낼 수 있다(CoverRequestService 가 확인). */
@@ -127,6 +129,17 @@ public class WorkerPortalService {
     @Transactional
     public void cancelCover(String code, String token, Long id) {
         coverRequests.cancel(worker(code, token), id);
+    }
+
+    /** 출근·퇴근: 확정된 본인 근무에만 누를 수 있다(AttendanceService 가 확인). */
+    @Transactional
+    public AttendanceDto.Mine clockIn(String code, String token, AttendanceDto.ClockRequest request) {
+        return attendance.clockIn(worker(code, token), request.shiftId());
+    }
+
+    @Transactional
+    public AttendanceDto.Mine clockOut(String code, String token, AttendanceDto.ClockRequest request) {
+        return attendance.clockOut(worker(code, token), request.shiftId());
     }
 
     // ---- 내부 ----

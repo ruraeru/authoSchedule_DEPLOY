@@ -1,10 +1,12 @@
 package com.example.autoschedule.controller;
 
+import com.example.autoschedule.dto.AttendanceDto;
 import com.example.autoschedule.dto.CoverRequestDto;
 import com.example.autoschedule.dto.WorkerPortalDto;
 import com.example.autoschedule.service.WorkerPortalService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -70,6 +72,25 @@ public class WorkerPortalController {
                                             @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
         portal.cancelCover(code, token(auth), id);
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/attendance/clock-in")
+    public AttendanceDto.Mine clockIn(@PathVariable String code,
+                                      @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+                                      @Valid @RequestBody AttendanceDto.ClockRequest request) {
+        try {
+            return portal.clockIn(code, token(auth), request);
+        } catch (DataIntegrityViolationException e) {
+            // 동시에 두 번 눌러 유니크 키에 걸렸다. 다시 부르면 먼저 생긴 기록을 돌려준다
+            return portal.clockIn(code, token(auth), request);
+        }
+    }
+
+    @PostMapping("/attendance/clock-out")
+    public AttendanceDto.Mine clockOut(@PathVariable String code,
+                                       @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,
+                                       @Valid @RequestBody AttendanceDto.ClockRequest request) {
+        return portal.clockOut(code, token(auth), request);
     }
 
     private static String token(String header) {

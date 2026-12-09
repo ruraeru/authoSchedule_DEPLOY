@@ -9,6 +9,7 @@ import com.example.autoschedule.entity.WorkerAvailability;
 import com.example.autoschedule.entity.WorkerMonthAvailability;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.entity.Schedule;
+import com.example.autoschedule.repository.AttendanceRepository;
 import com.example.autoschedule.repository.CoverRequestRepository;
 import com.example.autoschedule.repository.ScheduleChangeRepository;
 import com.example.autoschedule.repository.ScheduleRepository;
@@ -56,6 +57,7 @@ public class StaffService {
     private final ReportService reportService;
     private final ScheduleChangeRepository changeRepository;
     private final CoverRequestRepository coverRequestRepository;
+    private final AttendanceRepository attendanceRepository;
 
     /** 매장이 아직 없으면 빈 목록을 돌려준다. */
     public List<StaffDto.Response> list(Long userId) {
@@ -110,6 +112,7 @@ public class StaffService {
         shiftRepository.deleteByWorkerId(worker.getId());
         changeRepository.deleteByWorkerId(worker.getId());
         coverRequestRepository.deleteByWorkerId(worker.getId());
+        attendanceRepository.deleteByWorkerId(worker.getId());
         workerRepository.delete(worker);
         workerRepository.flush();
         storeService.refreshScale(store);

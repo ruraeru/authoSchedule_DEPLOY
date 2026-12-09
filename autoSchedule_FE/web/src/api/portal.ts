@@ -26,6 +26,15 @@ export interface PortalSchedules {
   changes?: PortalChange[];
   /** 내 대타 요청(열린 것 전부 + 최근 14일 안에 처리된 것). 옛 백엔드에는 없다 */
   coverRequests?: PortalCover[];
+  /** 오늘(과 지금 누를 수 있는 어제·내일) 내 근무의 출퇴근 기록. 옛 백엔드에는 없다 */
+  attendance?: PortalAttendance[];
+}
+export interface PortalAttendance {
+  shiftId: string;
+  date: string;
+  /** "HH:MM", 아직 안 눌렀으면 null */
+  clockIn: string | null;
+  clockOut: string | null;
 }
 export interface PortalCover {
   id: number;
@@ -84,4 +93,7 @@ export const portal = {
   /** 내 근무 하나를 빼 달라고 사장님께 요청한다 */
   requestCover: (code: string, shiftId: string, reason: string) => call<PortalCover>(code, 'POST', '/cover-requests', { shiftId, reason }),
   cancelCover: (code: string, id: number) => call<void>(code, 'DELETE', `/cover-requests/${id}`),
+  /** 출근·퇴근을 지금 시각으로 기록한다. 한 번씩만 되고 되돌릴 수 없다(사장님이 고친다) */
+  clockIn: (code: string, shiftId: string) => call<PortalAttendance>(code, 'POST', '/attendance/clock-in', { shiftId }),
+  clockOut: (code: string, shiftId: string) => call<PortalAttendance>(code, 'POST', '/attendance/clock-out', { shiftId }),
 };
