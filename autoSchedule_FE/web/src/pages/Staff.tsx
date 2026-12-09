@@ -56,7 +56,7 @@ export default function StaffPage() {
           </Button>
         }
       />
-      <ShareLink code={store.shareCode} className="mb-4" />
+      <ShareLink code={store.shareCode} storeName={store.name} className="mb-4" />
       <div className="mb-4">
         <Segmented<Filter>
           value={filter}
@@ -72,14 +72,14 @@ export default function StaffPage() {
 
       <div className={cx('grid items-start gap-4', editing && 'xl:grid-cols-[1fr_420px]')}>
         <Card className="overflow-x-auto">
-          <table className="w-full min-w-[720px] text-sm">
+          <table className="w-full text-sm sm:min-w-[720px]">
             <thead className="border-b border-line text-left text-xs text-muted">
               <tr>
                 <th className="px-4 py-3 font-normal">이름</th>
                 <th className="px-4 py-3 font-normal">고용 형태</th>
-                <th className="px-4 py-3 text-right font-normal">시급</th>
+                <th className="hidden px-4 py-3 text-right font-normal sm:table-cell">시급</th>
                 <th className="px-4 py-3 font-normal">가능 시간</th>
-                <th className="px-4 py-3 font-normal">연락처</th>
+                <th className="hidden px-4 py-3 font-normal sm:table-cell">연락처</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -94,13 +94,18 @@ export default function StaffPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    {s.employmentType === 'FULL_TIME' ? <Badge tone="staff">직원 · {s.title}</Badge> : <span className="text-muted">알바 · 파트 근무</span>}
+                    {s.employmentType === 'FULL_TIME' ? <Badge tone="staff">직원 · {s.title}</Badge> : <span className="whitespace-nowrap text-muted">알바 · 파트 근무</span>}
                   </td>
-                  <td className="px-4 py-3 text-right tabular-nums">{s.hourlyWage.toLocaleString()}원</td>
+                  <td className="hidden px-4 py-3 text-right tabular-nums sm:table-cell">{s.hourlyWage.toLocaleString()}원</td>
                   <td className="px-4 py-3">
-                    {s.availabilitySubmittedAt ? <span className="tabular-nums">제출 {md(s.availabilitySubmittedAt.slice(0, 10))}</span> : <span className="text-muted">미제출</span>}
+                    {/* 직원은 고정 근무 시각으로 짜므로 제출을 기다리지 않는다(대시보드 배지와 같은 기준) */}
+                    {s.availabilitySubmittedAt ? (
+                      <span className="tabular-nums">제출 {md(s.availabilitySubmittedAt.slice(0, 10))}</span>
+                    ) : (
+                      <span className="text-muted">{s.employmentType === 'FULL_TIME' ? '–' : '미제출'}</span>
+                    )}
                   </td>
-                  <td className="px-4 py-3 text-muted">{s.phone}</td>
+                  <td className="hidden px-4 py-3 text-muted sm:table-cell">{s.phone}</td>
                 </tr>
               ))}
             </tbody>

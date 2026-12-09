@@ -34,12 +34,12 @@
   - `fixedShifts`(`src/lib/rules.ts`): 고정 근무(직원 요일별 시각, 알바생 고른 파트)를 깐다. 에디터의 "고정 근무 채우기"가 쓴다(서버 자동 생성기가 아니다). 직접 만들기의 미리 채우기는 백엔드 `prefillFixed`가 같은 규칙으로 한다.
   - `autoFill`(`src/lib/autofill.ts`): 에디터의 "고정 근무 채우기". 기존 근무는 유지하고 고정 근무만 더한다. 필요 인원으로 사람을 더 넣지 않는다.
   - 필요 인원은 파트별 `required`이고, 겹치는 파트는 더한다(`requiredAt`).
-- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 규칙 위반(`severity: error`)이 있는 근무 블록은 주간·일간 보기에서 빨간 테두리와 사유(`title`, 스크린리더 문구)로 표시한다(`lib/issues.ts` `errorsByShift`). 돈 계산은 프론트에 없다(아래 인건비). 부족/충족 평가 UI는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다.
+- 규칙 엔진: `src/lib/rules.ts`(`validate`, `canWork`, `hoursOn`, 휴게 계산). 규칙 위반(`severity: error`)이 있는 근무 블록은 주간·일간 보기에서 빨간 테두리와 사유(`title`, 스크린리더 문구)로 표시한다(`lib/issues.ts` `errorsByShift`). 돈 계산은 프론트에 없다(아래 인건비). 부족/충족 평가 UI는 의도적으로 뺐다. 대시보드 배지는 건수만 보여준다. 에디터는 인원이 모자란 날(S-01)을 표 머리·날짜 버튼·한 달 칸에 "부족"으로 표시한다(`WeekGrid.tsx` `ShortMark`).
 
 ## 화면 (라우트 → 파일)
 - 로그인·회원가입: `/login`·`/signup` → `pages/Auth.tsx`. 로그인 가드는 `components/Layout.tsx`.
 - 매장 설정 마법사: `/onboarding` → `pages/Onboarding.tsx`. 가입 직후에만 보낸다(`Auth.tsx`). 3단계(매장·영업시간 → 사업장 규모 → 근무 파트·필요 인원), 저장하면 `/staff`로 간다. "나중에 설정"을 누르면 백엔드가 만든 기본 매장으로 시작한다. 사이드바 없이 뜨고 로그인 가드는 화면 안에 있다.
-- 대시보드: `/` → `pages/Dashboard.tsx`. 오늘 근무 띠(`components/TodayStrip.tsx`), 통계 띠, 직원 근무 현황. 제목 옆 배지로 규칙 위반 건수(`severity: error`)와 인원 부족 날 수(S-01)를 보여준다.
+- 대시보드: `/` → `pages/Dashboard.tsx`. 오늘 근무 띠(`components/TodayStrip.tsx`, 640px 미만은 목록), 통계 띠, 주간 근무 현황(직원 먼저, 알바생은 파트 색). 제목 옆 배지로 규칙 위반 건수(`severity: error`)와 인원 부족 날 수(S-01)를 보여준다.
 - 근무표 목록: `/schedules` → `pages/Schedules.tsx`. 행마다 삭제 버튼(확인 창, `api.deleteSchedule`).
 - 자동 생성: `/schedules/new` → `Generate.tsx`. 기본은 규칙 생성(즉시), "AI로 생성"을 켜면 진행률 막대(걸린 시간으로 추정)를 띄운다.
 - 직접 만들기: `/schedules/manual` → `CreateSchedule.tsx`.
@@ -50,8 +50,8 @@
   - 옆 패널(모든 보기): 집계, 인건비 한 블록(`GET /api/schedules/{id}/report`: 총 근무시간·기본급·주휴·가산·합계·주휴 대상·최저임금 미만자·경고. 저장된 근무표 기준이라 저장·확정 때 다시 불러오고, 저장 안 된 편집이 있으면 "저장하면 다시 계산됩니다"를 띄운다), 자동 생성 결과/AI 브리핑(`aiComment`), 이미지 저장·템플릿 저장·다시 생성(자동·AI로 만든 근무표만, 새 초안을 만든다)·삭제.
   - 인건비 출처: 서버 한 곳. 근무표 응답의 `totals`(대시보드·목록, 옛 백엔드엔 없을 수 있어 optional)와 report `summary`는 같은 값이다. `lib/rules.ts`는 시간 기반 규칙 검증만 하고 금액을 계산하지 않는다. 최저임금은 report의 `minimumWage`(월 기준)를 우선하고 없으면 `store.minimumWage`.
 - 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 "가능한 근무 파트" 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
-- 알바생 링크: `/s/:code` → `pages/Portal.tsx`. 사이드바·사장님 로그인 없이 뜬다. 이름 선택 → PIN 4자리(처음이면 정한다) → 내 근무 / 전체 근무표(확정본만) / 가능 시간 제출. 토큰은 `localStorage`의 `worker:{code}`에 두고 `api/portal.ts`가 헤더로 보낸다. 사장님 쪽은 `components/ShareLink.tsx`(구성원 화면, 확정된 근무표 편집기)에서 링크를 복사·교체하고, 구성원 표의 "가능 시간" 열과 대시보드 배지로 제출 여부를 본다.
-- 공개 페이지(로그인 없이): `/about` 소개(`pages/Landing.tsx`, 로그아웃 상태로 `/`에 오면 여기로 보낸다), `/terms`·`/privacy`(`pages/Legal.tsx`, 운영자·문의처는 `lib/legal.ts`), `/forgot-password`·`/reset-password?token=`(`pages/Reset.tsx`). 가입 화면은 약관 동의 체크가 있어야 제출된다.
+- 알바생 링크: `/s/:code` → `pages/Portal.tsx`. 사이드바·사장님 로그인 없이 뜬다. 이름 선택 → PIN 4자리(처음이면 정한다) → 내 근무 / 전체 근무표(확정본만) / 가능 시간 제출. 토큰은 `localStorage`의 `worker:{code}`에 두고 `api/portal.ts`가 헤더로 보낸다. 사장님 쪽은 `components/ShareLink.tsx`(구성원 화면, 확정된 근무표 편집기)에서 링크와 단체방용 안내 문구를 복사하고 링크를 교체하며(매장 이름이 기본값이면 바꾸라고 알린다), 구성원 표의 "가능 시간" 열과 대시보드 배지로 제출 여부를 본다.
+- 공개 페이지(로그인 없이): `/about` 소개(`pages/Landing.tsx`, 로그아웃 상태로 `/`에 오면 여기로 보낸다. 화면 그림은 `public/preview.jpg`: 예시 데이터로 찍은 인원별 보기라 표 모양이 바뀌면 다시 찍는다), `/terms`·`/privacy`(`pages/Legal.tsx`, 운영자·문의처는 `lib/legal.ts`), `/forgot-password`·`/reset-password?token=`(`pages/Reset.tsx`). 가입 화면은 약관 동의 체크가 있어야 제출된다.
 - 계정: 매장 설정 아래 `pages/settings/AccountCard.tsx`(비밀번호 변경, 회원 탈퇴). 둘 다 끝나면 화면도 로그아웃한다.
 - 퇴사 처리: 구성원 폼의 "퇴사 처리/퇴사 취소". `useStaff()`는 재직자만, `useAllStaff()`는 퇴사자 포함이다. 근무표 화면은 `staffFor(all, schedule)`로 그 표에 근무가 남은 퇴사자만 더 보여준다.
 - 템플릿: `/templates`.

@@ -19,7 +19,29 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
 
   if (!lanes.length) return <p className="py-6 text-sm text-muted">이 날은 근무가 없습니다.</p>;
   return (
-    <div className="overflow-x-auto">
+    <>
+    {/* 좁은 화면에서는 18시간 띠가 잘려서 목록으로 보여준다 */}
+    <ul className="space-y-1.5 sm:hidden">
+      {lanes.flatMap((l) =>
+        l.items
+          .slice()
+          .sort((a, b) => a.start.localeCompare(b.start))
+          .map((s) => {
+            const on = now !== undefined && toMin(s.start) <= now && now < toMin(s.end);
+            return (
+              <li key={s.id} className={cx('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm', TONE[l.tone] ?? TONE.staff, s.tentative && 'border-[1.5px] border-dashed border-staff bg-surface')}>
+                <span className="w-10 shrink-0 text-xs">{l.label}</span>
+                <span className="min-w-0 flex-1 truncate font-medium">{name(s.staffId)}</span>
+                {on && <span className="text-xs font-medium">근무 중</span>}
+                <span className="tabular-nums">
+                  {short(s.start)}–{short(s.end)}
+                </span>
+              </li>
+            );
+          }),
+      )}
+    </ul>
+    <div className="hidden overflow-x-auto sm:block">
       <div className="grid min-w-[640px] grid-cols-[72px_1fr] gap-x-3">
         <span />
         <div className="relative h-5 text-xs text-muted tabular-nums">
@@ -66,5 +88,6 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
         )}
       </div>
     </div>
+    </>
   );
 }
