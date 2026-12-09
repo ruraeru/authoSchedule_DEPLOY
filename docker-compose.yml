@@ -1,8 +1,10 @@
 # 프론트 + 백엔드 + MySQL 한 번에 띄운다. 이 폴더에서: docker compose up -d --build
-# 백엔드·DB 설정은 autoSchedule_BE/docker-compose.yml 과 autoSchedule_BE/.env 를 그대로 쓴다.
+# 환경변수는 이 폴더의 .env 하나로 관리한다(.env.example 참고). 백엔드·DB 서비스 정의는 autoSchedule_BE/docker-compose.yml.
 # 프론트: http://<서버>:3002 (/api 는 nginx가 백엔드로 프록시), 백엔드 직접 접근: :8082 (APP_PORT)
 include:
-  - autoSchedule_BE/docker-compose.yml
+  - path: autoSchedule_BE/docker-compose.yml
+    # 포함한 파일도 autoSchedule_BE/.env 가 아니라 루트 .env 로 변수를 채운다
+    env_file: .env
 
 services:
   web:

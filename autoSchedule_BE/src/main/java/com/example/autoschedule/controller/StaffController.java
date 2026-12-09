@@ -44,6 +44,17 @@ public class StaffController {
         return ResponseEntity.noContent().build();
     }
 
+    /** 퇴사 처리: 지난 기록은 남기고 앞으로의 배치에서 뺀다. */
+    @PostMapping("/{id}/retire")
+    public StaffDto.Response retire(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        return staffService.retire(userId, id);
+    }
+
+    @PostMapping("/{id}/restore")
+    public StaffDto.Response restore(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
+        return staffService.restore(userId, id);
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@AuthenticationPrincipal Long userId, @PathVariable Long id) {
         staffService.delete(userId, id);

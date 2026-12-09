@@ -1,5 +1,7 @@
+import { useMemo } from 'react';
 import { Link } from 'react-router-dom';
-import { useSchedules, useStaff, useStore } from '../api/queries';
+import { useAllStaff, useSchedules, useStore } from '../api/queries';
+import { staffFor } from '../lib/rules';
 import PageHeader from '../components/PageHeader';
 import TodayStrip from '../components/TodayStrip';
 import { Avatar, Badge, Button, Card, cx, QueryState, StatStrip } from '../components/ui';
@@ -8,10 +10,11 @@ import { useValidation } from '../lib/useValidation';
 
 export default function Dashboard() {
   const storeQ = useStore();
-  const staffQ = useStaff();
+  const staffQ = useAllStaff();
   const schedulesQ = useSchedules();
-  const [store, staff, schedules] = [storeQ.data, staffQ.data, schedulesQ.data];
+  const [store, schedules] = [storeQ.data, schedulesQ.data];
   const current = schedules?.[0];
+  const staff = useMemo(() => staffQ.data && staffFor(staffQ.data, current), [staffQ.data, current]);
   const v = useValidation(current, staff, store);
 
   if (!schedules || !staff || !store) return <QueryState queries={[storeQ, staffQ, schedulesQ]} />;

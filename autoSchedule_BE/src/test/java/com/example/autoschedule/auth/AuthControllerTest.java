@@ -32,7 +32,7 @@ class AuthControllerTest {
     void failedLoginsFromOneIpEventuallyGet429WithoutTouchingService() {
         AuthService service = mock(AuthService.class);
         when(service.login(any())).thenThrow(new AuthException("x"));
-        AuthController c = new AuthController(service, mock(AuthCookies.class), new LoginThrottle());
+        AuthController c = new AuthController(service, mock(AccountService.class), mock(AuthCookies.class), new LoginThrottle());
 
         for (int i = 0; i < 20; i++) {
             assertThatThrownBy(() -> c.login(login("a@x.com"), from("9.9.9.9"), new MockHttpServletResponse()))
@@ -48,7 +48,7 @@ class AuthControllerTest {
     void refreshFailuresAreLimitedPerIp() {
         AuthService service = mock(AuthService.class);
         when(service.refresh(any())).thenThrow(new AuthException("x"));
-        AuthController c = new AuthController(service, mock(AuthCookies.class), new LoginThrottle());
+        AuthController c = new AuthController(service, mock(AccountService.class), mock(AuthCookies.class), new LoginThrottle());
         for (int i = 0; i < 20; i++) {
             assertThatThrownBy(() -> c.refresh("t", from("9.9.9.9"), new MockHttpServletResponse()))
                     .isInstanceOf(AuthException.class);
@@ -61,7 +61,7 @@ class AuthControllerTest {
     void sixthSignupFromOneIpIsRejected() {
         AuthService service = mock(AuthService.class);
         when(service.signup(any())).thenReturn(new AuthService.LoginResult(null, null));
-        AuthController c = new AuthController(service, mock(AuthCookies.class), new LoginThrottle());
+        AuthController c = new AuthController(service, mock(AccountService.class), mock(AuthCookies.class), new LoginThrottle());
         UserDto.SignupRequest req = new UserDto.SignupRequest();
         req.setEmail("a@x.com");
         for (int i = 0; i < 5; i++) c.signup(req, from("9.9.9.9"), new MockHttpServletResponse());

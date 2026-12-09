@@ -132,7 +132,7 @@ public class StoreService {
     private Store.Scale scaleOf(Store store) {
         Store.SizeMode mode = store.getSizeMode() == null ? Store.SizeMode.AUTO : store.getSizeMode();
         if (mode != Store.SizeMode.AUTO) return Store.Scale.valueOf(mode.name());
-        long staff = store.getId() == null ? 0 : workerRepository.countByStoreId(store.getId());
+        long staff = store.getId() == null ? 0 : workerRepository.countByStoreIdAndRetiredAtIsNull(store.getId());
         return staff >= OVER_5_STAFF ? Store.Scale.OVER_5 : Store.Scale.UNDER_5;
     }
 

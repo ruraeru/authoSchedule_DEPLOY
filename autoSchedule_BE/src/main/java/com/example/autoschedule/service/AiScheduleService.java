@@ -76,7 +76,7 @@ public class AiScheduleService {
     private AiContext loadContext(Long userId, ScheduleDto.GenerateRequest req) {
         Store store = storeRepository.findByUserId(userId)
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
-        List<Worker> workers = workerRepository.findByStoreIdOrderById(store.getId());
+        List<Worker> workers = workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId());
         if (workers.isEmpty()) throw ApiException.badRequest("직원·알바생을 먼저 등록하세요");
 
         Map<Long, List<WorkerAvailability>> availability = availabilityRepository

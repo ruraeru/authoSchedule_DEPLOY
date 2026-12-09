@@ -13,4 +13,9 @@ public interface WorkerRepository extends JpaRepository<Worker, Long> {
     Optional<Worker> findByIdAndStoreId(Long id, Long storeId);
 
     long countByStoreId(Long storeId);
+
+    /** 재직 중인 구성원만: 새 배치, 사업장 규모, 알바생 링크 */
+    List<Worker> findByStoreIdAndRetiredAtIsNullOrderById(Long storeId);
+
+    long countByStoreIdAndRetiredAtIsNull(Long storeId);
 }

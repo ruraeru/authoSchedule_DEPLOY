@@ -17,6 +17,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   // 가입하면 매장 설정 마법사부터
   const to = signup ? '/onboarding' : from;
   const [form, setForm] = useState({ name: '', email: '', password: '', confirm: '' });
+  const [agreed, setAgreed] = useState(false);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = useMutation({
@@ -32,7 +33,7 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
   if (user) return <Navigate to={to} replace />;
   const mismatch = signup && form.confirm !== '' && form.confirm !== form.password;
   const short = signup && form.password !== '' && form.password.length < 8;
-  const ready = form.email.trim() && form.password && (!signup || (form.name.trim() && form.password.length >= 8 && form.password === form.confirm));
+  const ready = form.email.trim() && form.password && (!signup || (form.name.trim() && form.password.length >= 8 && form.password === form.confirm && agreed));
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (ready) submit.mutate();
@@ -65,6 +66,21 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
                 <input type="password" className={inputClass} autoComplete="new-password" value={form.confirm} onChange={set('confirm')} />
               </Field>
             )}
+            {signup && (
+              <label className="flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-brand" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+                <span>
+                  <Link to="/terms" target="_blank" className="underline underline-offset-2">
+                    이용약관
+                  </Link>
+                  과{' '}
+                  <Link to="/privacy" target="_blank" className="underline underline-offset-2">
+                    개인정보 처리방침
+                  </Link>
+                  에 동의합니다. (필수)
+                </span>
+              </label>
+            )}
             {submit.error && (
               <p role="alert" className="text-sm text-danger">
                 {submit.error.message}
@@ -74,6 +90,11 @@ export default function AuthPage({ mode }: { mode: 'login' | 'signup' }) {
               {submit.isPending ? '처리 중…' : signup ? '가입하기' : '로그인'}
             </Button>
           </form>
+          {!signup && (
+            <Link to="/forgot-password" className="mt-4 block text-center text-caption text-muted underline underline-offset-2">
+              비밀번호를 잊으셨나요?
+            </Link>
+          )}
         </Card>
         <p className="mt-4 text-center text-sm text-muted">
           {signup ? '이미 계정이 있나요? ' : '처음이신가요? '}

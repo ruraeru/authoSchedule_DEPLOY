@@ -61,6 +61,7 @@ public class AuthService {
         user.setName(request.getName().trim());
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(request.getPassword()));
+        user.setTermsAgreedAt(java.time.LocalDateTime.now());
         try {
             User saved = userRepository.saveAndFlush(user);
             return new LoginResult(UserDto.Response.from(saved), issue(saved.getId()));

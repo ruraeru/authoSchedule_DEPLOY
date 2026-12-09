@@ -1,7 +1,9 @@
 package com.example.autoschedule.dto;
 
 import com.example.autoschedule.entity.User;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -30,7 +32,20 @@ public class UserDto {
         @NotBlank
         @Size(min = 8, max = 72)
         private String password;
+
+        /** 이용약관·개인정보 처리방침 동의 */
+        @NotNull(message = "이용약관과 개인정보 처리방침에 동의해 주세요.")
+        @AssertTrue(message = "이용약관과 개인정보 처리방침에 동의해 주세요.")
+        private Boolean agreed;
     }
+
+    public record ResetRequest(@NotBlank @Email @Size(max = 100) String email) {}
+
+    public record ResetConfirm(@NotBlank @Size(max = 100) String token, @NotBlank @Size(min = 8, max = 72) String password) {}
+
+    public record PasswordChange(@NotBlank String currentPassword, @NotBlank @Size(min = 8, max = 72) String newPassword) {}
+
+    public record DeleteRequest(@NotBlank String password) {}
 
     @Getter
     @Setter

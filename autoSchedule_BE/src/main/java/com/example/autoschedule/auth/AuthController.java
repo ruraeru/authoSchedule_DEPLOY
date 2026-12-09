@@ -19,11 +19,13 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final AccountService accountService;
     private final AuthCookies cookies;
     private final LoginThrottle throttle;
 
-    public AuthController(AuthService authService, AuthCookies cookies, LoginThrottle throttle) {
+    public AuthController(AuthService authService, AccountService accountService, AuthCookies cookies, LoginThrottle throttle) {
         this.authService = authService;
+        this.accountService = accountService;
         this.cookies = cookies;
         this.throttle = throttle;
     }
@@ -93,6 +95,29 @@ public class AuthController {
             authService.logout(refreshToken);
         }
         cookies.clear(response);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** 가입 여부가 드러나지 않게, 없는 이메일에도 같은 응답(204)을 준다. */
+    @PostMapping("/password-reset")
+    public ResponseEntity<Void> requestReset(@Valid @RequestBody UserDto.ResetRequest request, HttpServletRequest http) {
+        String ip = http.getRemoteAddr();
+        checkIp(Kind.RESET, ip, mask(request.email()));
+        throttle.recordIpFailure(Kind.RESET, ip);
+        accountService.requestReset(request.email());
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmReset(@Valid @RequestBody UserDto.ResetConfirm request, HttpServletRequest http) {
+        String ip = http.getRemoteAddr();
+        checkIp(Kind.RESET, ip, "-");
+        try {
+            accountService.confirmReset(request.token(), request.password());
+        } catch (ApiException e) {
+            throttle.recordIpFailure(Kind.RESET, ip);
+            throw e;
+        }
         return ResponseEntity.noContent().build();
     }
 

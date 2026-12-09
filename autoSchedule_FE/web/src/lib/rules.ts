@@ -97,6 +97,10 @@ export function requiredAt(store: Store, t: number) {
 }
 
 /** 휴무 요청한 날짜인가. 옛 데이터는 daysOff가 없다 */
+/** 근무표에 보일 구성원: 재직자 전원 + 그 근무표에 근무·연차가 남아 있는 퇴사자 */
+export const staffFor = (all: Staff[], schedule?: Pick<Schedule, 'shifts' | 'leaves'> | null) =>
+  all.filter((s) => !s.retiredAt || schedule?.shifts.some((x) => x.staffId === s.id) || schedule?.leaves?.some((x) => x.staffId === s.id));
+
 export const isDayOff = (st: Staff, date: string) => !!st.daysOff?.includes(date);
 
 /**

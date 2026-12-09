@@ -162,7 +162,7 @@ public class TemplateService {
     }
 
     private Outcome insert(Store store, Schedule schedule, List<Placement> placements) {
-        Map<Long, Worker> workers = workerRepository.findByStoreIdOrderById(store.getId()).stream()
+        Map<Long, Worker> workers = workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId()).stream()
                 .collect(Collectors.toMap(Worker::getId, w -> w));
         Map<Long, Part> parts = partRepository.findByStoreIdOrderByStartTime(store.getId()).stream()
                 .collect(Collectors.toMap(Part::getId, p -> p));
