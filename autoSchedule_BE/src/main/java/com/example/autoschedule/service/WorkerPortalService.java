@@ -53,6 +53,7 @@ public class WorkerPortalService {
         throttle.checkIp(LoginThrottle.Kind.PIN, ip);
         Store store = store(code);
         Worker worker = workerRepository.findByIdAndStoreId(request.staffId(), store.getId())
+                .filter(w -> w.getRetiredAt() == null)
                 .orElseThrow(() -> ApiException.notFound("구성원을 찾을 수 없습니다."));
         String key = "pin:" + worker.getId();
         throttle.checkAllowed(key);
@@ -107,12 +108,12 @@ public class WorkerPortalService {
         Store store = store(code);
         return jwtProvider.parseWorker(token == null ? "" : token)
                 .flatMap(c -> workerRepository.findByIdAndStoreId(c.workerId(), store.getId())
-                        .filter(w -> w.getPinHash() != null && mark(w).equals(c.pinMark())))
+                        .filter(w -> w.getRetiredAt() == null && w.getPinHash() != null && mark(w).equals(c.pinMark())))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "다시 들어와 주세요."));
     }
 
     private List<WorkerPortalDto.Name> names(Store store) {
-        return workerRepository.findByStoreIdOrderById(store.getId()).stream()
+        return workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId()).stream()
                 .map(w -> new WorkerPortalDto.Name(w.getId(), w.getName(), w.getPinHash() != null)).toList();
     }
 

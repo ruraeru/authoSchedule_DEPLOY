@@ -9,6 +9,9 @@ import Dashboard from './pages/Dashboard';
 import AuthPage from './pages/Auth';
 import CreateSchedule from './pages/CreateSchedule';
 import Generate from './pages/Generate';
+import Landing from './pages/Landing';
+import { Privacy, Terms } from './pages/Legal';
+import { ForgotPassword, ResetPassword } from './pages/Reset';
 import NotFound from './pages/NotFound';
 import Onboarding from './pages/Onboarding';
 import Portal from './pages/Portal';
@@ -26,6 +29,11 @@ const router = createBrowserRouter([
     { path: '/signup', element: <AuthPage mode="signup" /> },
     { path: '/onboarding', element: <Onboarding /> },
     { path: '/s/:code', element: <Portal /> },
+    { path: '/about', element: <Landing /> },
+    { path: '/terms', element: <Terms /> },
+    { path: '/privacy', element: <Privacy /> },
+    { path: '/forgot-password', element: <ForgotPassword /> },
+    { path: '/reset-password', element: <ResetPassword /> },
     {
       element: <Layout />,
       children: [

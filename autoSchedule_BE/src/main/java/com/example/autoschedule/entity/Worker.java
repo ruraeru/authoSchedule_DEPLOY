@@ -70,6 +70,10 @@ public class Worker {
     @Column(name = "availability_submitted_at")
     private LocalDateTime availabilitySubmittedAt;
 
+    /** 퇴사 처리한 날. null 이면 재직 중. 퇴사자는 지난 근무표 기록에만 남고 새 배치·알바생 링크에서는 빠진다. */
+    @Column(name = "retired_at")
+    private LocalDate retiredAt;
+
     @OneToMany(mappedBy = "worker", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<WorkerAvailability> availability = new ArrayList<>();
 

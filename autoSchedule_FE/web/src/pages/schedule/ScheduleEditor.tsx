@@ -1,17 +1,18 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toPng } from 'html-to-image';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import ShareLink from '../../components/ShareLink';
 import { Link, useBlocker, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../../api';
 import { ApiError } from '../../api/errors';
-import { keys, useReport, useSchedule, useSchedules, useStaff, useStore } from '../../api/queries';
+import { keys, useReport, useSchedule, useAllStaff, useSchedules, useStore } from '../../api/queries';
 import Icon from '../../components/Icon';
 import PageHeader from '../../components/PageHeader';
 import type { Schedule } from '../../types';
 import { Badge, Button, Card, cx, ErrorState, Loading, Modal, Segmented } from '../../components/ui';
 import { autoFill } from '../../lib/autofill';
 import { errorsByShift } from '../../lib/issues';
+import { staffFor } from '../../lib/rules';
 import { addMonths, datesBetween, hours, md, monthLabel, weeksOf, won } from '../../lib/time';
 import { useValidation } from '../../lib/useValidation';
 import { useEditor } from '../../store/editor';
@@ -31,12 +32,13 @@ export default function ScheduleEditor() {
   const qc = useQueryClient();
 
   const { data: store } = useStore();
-  const { data: staff } = useStaff();
+  const { data: allStaff } = useAllStaff();
   const { data: loaded, error, refetch, isFetching } = useSchedule(id);
   const { data: all } = useSchedules();
   const navigate = useNavigate();
   const { draft, dirty, past, future, load, sync, edit, undo, redo, markSaved } = useEditor();
   const { data: report } = useReport(id);
+  const staff = useMemo(() => allStaff && staffFor(allStaff, draft), [allStaff, draft]);
   // 법정 최저임금은 근무표 달 기준(리포트)을 우선한다
   const v = useValidation(draft, staff, store, report?.minimumWage);
   const [dialog, setDialog] = useState<DialogTarget | null>(null);

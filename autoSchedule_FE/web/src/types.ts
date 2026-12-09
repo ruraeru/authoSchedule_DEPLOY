@@ -28,6 +28,8 @@ export interface Staff {
   hasPin?: boolean;
   /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각(ISO). 미제출이면 null */
   availabilitySubmittedAt?: string | null;
+  /** 퇴사 처리한 날(YYYY-MM-DD). 재직 중이면 null. 퇴사자는 지난 근무표에만 나온다 */
+  retiredAt?: string | null;
 }
 
 export type PartTone = 'open' | 'middle' | 'close';

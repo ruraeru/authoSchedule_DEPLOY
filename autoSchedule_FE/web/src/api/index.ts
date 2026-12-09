@@ -49,6 +49,15 @@ export const api = {
     s.id ? http('PUT', `/staff/${s.id}`, s) : http('POST', '/staff', s),
   deleteStaff: (id: number): Promise<null> => http('DELETE', `/staff/${id}`),
   resetPin: (id: number): Promise<null> => http('DELETE', `/staff/${id}/pin`),
+  /** 퇴사 처리: 지난 기록은 남기고 오늘 뒤의 근무와 앞으로의 배치에서 뺀다 */
+  retireStaff: (id: number): Promise<Staff> => http('POST', `/staff/${id}/retire`),
+  restoreStaff: (id: number): Promise<Staff> => http('POST', `/staff/${id}/restore`),
+
+  /** 성공하면 서버가 쿠키를 지운다. 새 비밀번호로 다시 로그인한다 */
+  changePassword: (currentPassword: string, newPassword: string): Promise<null> =>
+    http('PUT', '/account/password', { currentPassword, newPassword }),
+  /** 탈퇴: 매장·구성원·근무표가 모두 지워진다 */
+  deleteAccount: (password: string): Promise<null> => http('POST', '/account/delete', { password }),
 
   listSchedules: (): Promise<Schedule[]> => http('GET', '/schedules'),
   getSchedule: (id: number): Promise<Schedule> => http('GET', `/schedules/${id}`),

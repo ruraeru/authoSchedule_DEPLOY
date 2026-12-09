@@ -28,10 +28,10 @@
 git clone https://github.com/ruraeru/authoSchedule_DEPLOY.git
 cd authoSchedule_DEPLOY
 
-# 1. 환경변수 파일 만들기 (백엔드 폴더 안에 둔다. 루트 compose가 이 파일을 읽는다)
-cp autoSchedule_BE/.env.example autoSchedule_BE/.env
+# 1. 환경변수 파일 만들기 (프로젝트 루트에 하나만 둔다. 프론트·백엔드·DB가 모두 이 파일을 읽는다)
+cp .env.example .env
 
-# 2. autoSchedule_BE/.env 를 편집해 값 채우기 (아래 표)
+# 2. .env 를 편집해 값 채우기 (아래 표)
 #    JWT_SECRET 만들기:
 openssl rand -base64 48
 
@@ -46,7 +46,7 @@ curl http://localhost:8082/actuator/health         # {"status":"UP"}
 
 첫 빌드는 Gradle·npm 의존성을 받느라 몇 분 걸린다. `web`은 `app`이 healthy가 된 뒤에 뜬다.
 
-### 환경변수 (`autoSchedule_BE/.env`)
+### 환경변수 (루트 `.env`)
 
 | 이름 | 필수 | 설명 |
 |---|---|---|
@@ -61,8 +61,14 @@ curl http://localhost:8082/actuator/health         # {"status":"UP"}
 | `COOKIE_SECURE` | | HTTPS로 서비스할 때 `true`. http면 `false`(기본) |
 | `CORS_ALLOWED_ORIGINS` | | 프론트를 다른 출처에서 띄울 때만. 이 구성(nginx 프록시)에서는 비워 둔다 |
 | `APP_PORT` | | 백엔드 호스트 포트. 기본 `8082` |
+| `WEB_PORT` | | 프론트(nginx) 호스트 포트. 기본 `3002` |
+| `MAIL_HOST` | | 비밀번호 재설정 메일용 SMTP 서버. 비우면 메일을 보내지 않는다 |
+| `MAIL_PORT` | | 기본 `587` (STARTTLS) |
+| `MAIL_USERNAME`, `MAIL_PASSWORD` | | SMTP 계정 |
+| `MAIL_FROM` | | 보내는 주소. 비우면 `MAIL_USERNAME` |
+| `APP_PUBLIC_URL` | | 메일 링크에 쓰는 사이트 주소(끝에 `/` 없이). 예: `https://example.com` |
 
-프론트 포트는 루트에서 바꾼다: `WEB_PORT=8000 docker compose up -d` 또는 루트에 `.env` 파일(`WEB_PORT=8000`).
+백엔드만 따로 띄울 때도 같은 파일을 쓴다: `cd autoSchedule_BE && docker compose --env-file ../.env up -d --build`.
 
 `.env`는 git에 올라가지 않는다(`.gitignore`). 키를 커밋하지 않는다.
 

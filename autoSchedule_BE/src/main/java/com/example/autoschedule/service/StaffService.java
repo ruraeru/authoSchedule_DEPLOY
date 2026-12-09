@@ -104,6 +104,38 @@ public class StaffService {
         reportService.refreshAll(store, schedules);
     }
 
+    /**
+     * 퇴사 처리: 삭제와 달리 지난 근무와 인건비 기록은 남긴다. 오늘 뒤의 근무는 모든 근무표에서 빼고,
+     * 새 배치·사업장 규모·알바생 링크에서 제외한다(PIN 도 지운다).
+     */
+    @Transactional
+    public StaffDto.Response retire(Long userId, Long workerId) {
+        Store store = myStore(userId);
+        Worker worker = owned(store, workerId);
+        LocalDate today = LocalDate.now();
+        worker.setRetiredAt(today);
+        worker.setPinHash(null);
+        List<Schedule> schedules = scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(store.getId());
+        schedules.forEach(s -> s.getShifts().removeIf(
+                x -> x.getWorker().getId().equals(worker.getId()) && x.getWorkDate().isAfter(today)));
+        workerRepository.saveAndFlush(worker);
+        storeService.refreshScale(store);
+        reportService.refreshAll(store, schedules);
+        return view(worker);
+    }
+
+    /** 퇴사 취소. 빠진 근무는 돌아오지 않는다. */
+    @Transactional
+    public StaffDto.Response restore(Long userId, Long workerId) {
+        Store store = myStore(userId);
+        Worker worker = owned(store, workerId);
+        worker.setRetiredAt(null);
+        workerRepository.saveAndFlush(worker);
+        storeService.refreshScale(store);
+        refreshSchedules(store);
+        return view(worker);
+    }
+
     /** PIN 을 지운다. 그 알바생은 링크에서 PIN 을 다시 정해야 하고, 받아 둔 로그인은 끊긴다. */
     @Transactional
     public void resetPin(Long userId, Long workerId) {
@@ -285,7 +317,8 @@ public class StaffService {
                 w.isMinor(), w.getContractWeeklyHours(), preferred, availableParts, workHours, orEmpty(w.getPhone()),
                 w.getDaysOff().stream().sorted().map(LocalDate::toString).toList(),
                 w.getPinHash() != null,
-                w.getAvailabilitySubmittedAt() == null ? null : w.getAvailabilitySubmittedAt().toString());
+                w.getAvailabilitySubmittedAt() == null ? null : w.getAvailabilitySubmittedAt().toString(),
+                w.getRetiredAt() == null ? null : w.getRetiredAt().toString());
     }
 
     /** 휴무 요청 날짜 문자열을 검사해 중복 없이 돌려준다. 없으면 빈 집합. */

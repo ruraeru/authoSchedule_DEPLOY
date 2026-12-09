@@ -26,7 +26,7 @@ export default function Layout() {
     qc.clear();
   };
   // 로그인 안 했으면 로그인 화면으로, 끝나면 원래 가려던 곳으로 돌아온다
-  if (!user) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
+  if (!user) return pathname === '/' ? <Navigate to="/about" replace /> : <Navigate to="/login" replace state={{ from: pathname + search }} />;
   // 1024px 이상: 회색 사이드바 + 흰 시트 본문(위·오른쪽·아래 8px 띄움). 그 미만: 위에 매장 띠, 아래에 고정 탭
   return (
     <div className="min-h-screen lg:flex">

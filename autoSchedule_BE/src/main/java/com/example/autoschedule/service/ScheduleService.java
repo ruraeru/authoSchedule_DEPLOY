@@ -341,7 +341,7 @@ public class ScheduleService {
     // ---------------------------------------------------------------- 직접 만들기: 고정 근무(직원 시각, 알바생 파트) 미리 채우기
 
     private void prefillFixedStaff(Store store, Schedule schedule, YearMonth ym) {
-        List<Worker> staff = workerRepository.findByStoreIdOrderById(store.getId());
+        List<Worker> staff = workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId());
         if (staff.isEmpty()) return;
 
         // 직원: 요일별 고정 출퇴근 시각, 알바생: 요일별 고정 근무 파트 (프론트 fixedShifts 와 같음)

@@ -6,6 +6,7 @@ import { keys, useStaff, useStore } from '../api/queries';
 import PageHeader from '../components/PageHeader';
 import { Button, Card, QueryState } from '../components/ui';
 import type { Store } from '../types';
+import AccountCard from './settings/AccountCard';
 import { InfoRows, PartsCard, SizeRows, storeError } from './settings/fields';
 
 export default function Settings() {
@@ -68,6 +69,7 @@ export default function Settings() {
         </dl>
       </Card>
       <PartsCard form={form} set={set} saved={store} />
+      <AccountCard />
     </div>
   );
 }

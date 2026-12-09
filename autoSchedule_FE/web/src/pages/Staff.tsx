@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api } from '../api';
-import { keys, useStaff, useStore } from '../api/queries';
+import { keys, useAllStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
@@ -10,7 +10,7 @@ import ShareLink from '../components/ShareLink';
 import { DAY_LABELS, md } from '../lib/time';
 import type { EmploymentType, Part, Staff, WorkTime } from '../types';
 
-type Filter = 'ALL' | EmploymentType;
+type Filter = 'ALL' | EmploymentType | 'RETIRED';
 
 const PART_TONE: Record<string, string> = { open: 'bg-open-bg text-open', middle: 'bg-middle-bg text-middle', close: 'bg-close-bg text-close', staff: 'bg-staff-bg text-staff' };
 
@@ -32,14 +32,16 @@ const blank = (type: EmploymentType): Staff => ({
 });
 
 export default function StaffPage() {
-  const staffQ = useStaff();
+  const staffQ = useAllStaff();
   const storeQ = useStore();
-  const [staff, store] = [staffQ.data, storeQ.data];
+  const store = storeQ.data;
   const [filter, setFilter] = useState<Filter>('ALL');
   const [editing, setEditing] = useState<Staff | null>(null);
 
-  if (!staff || !store) return <QueryState queries={[staffQ, storeQ]} />;
-  const list = staff.filter((s) => filter === 'ALL' || s.employmentType === filter);
+  if (!staffQ.data || !store) return <QueryState queries={[staffQ, storeQ]} />;
+  const retired = staffQ.data.filter((s) => s.retiredAt);
+  const staff = staffQ.data.filter((s) => !s.retiredAt);
+  const list = filter === 'RETIRED' ? retired : staff.filter((s) => filter === 'ALL' || s.employmentType === filter);
   const count = (t: EmploymentType) => staff.filter((s) => s.employmentType === t).length;
 
   return (
@@ -63,6 +65,7 @@ export default function StaffPage() {
             { value: 'ALL', label: `전체 ${staff.length}` },
             { value: 'FULL_TIME', label: `직원 ${count('FULL_TIME')}` },
             { value: 'PART_TIME', label: `알바생 ${count('PART_TIME')}` },
+            ...(retired.length ? [{ value: 'RETIRED' as const, label: `퇴사 ${retired.length}` }] : []),
           ]}
         />
       </div>
@@ -87,6 +90,7 @@ export default function StaffPage() {
                       <Avatar name={s.name} id={s.id} />
                       <span className="font-medium">{s.name}</span>
                       {s.isMinor && <Badge>연소자</Badge>}
+                      {s.retiredAt && <Badge>퇴사 {md(s.retiredAt)}</Badge>}
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -122,6 +126,7 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
   };
   const save = useMutation({ mutationFn: () => api.saveStaff(s), onSuccess: done });
   const remove = useMutation({ mutationFn: () => api.deleteStaff(s.id), onSuccess: done });
+  const retire = useMutation({ mutationFn: () => (initial.retiredAt ? api.restoreStaff(s.id) : api.retireStaff(s.id)), onSuccess: done });
   const resetPin = useMutation({ mutationFn: () => api.resetPin(s.id), onSuccess: () => qc.invalidateQueries({ queryKey: keys.staff }) });
   const full = s.employmentType === 'FULL_TIME';
   const daysOff = s.daysOff ?? [];
@@ -310,11 +315,22 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
           )}
         </div>
       )}
-      {(save.error || remove.error || resetPin.error) && <p className="text-sm text-danger">{(save.error ?? remove.error ?? resetPin.error)!.message}</p>}
-      <div className="flex gap-2 pt-1">
+      {(save.error || remove.error || resetPin.error || retire.error) && <p className="text-sm text-danger">{(save.error ?? remove.error ?? resetPin.error ?? retire.error)!.message}</p>}
+      {s.id > 0 && <p className="text-micro text-muted">퇴사 처리는 지난 근무와 인건비 기록을 남깁니다. 삭제는 그 사람의 근무 기록까지 모두 지웁니다.</p>}
+      <div className="flex flex-wrap gap-2 pt-1">
         {s.id > 0 && (
-          <Button variant="danger" onClick={() => window.confirm(`${initial.name}님을 삭제할까요? 근무표의 배치도 함께 삭제됩니다.`) && remove.mutate()}>
+          <Button variant="danger" onClick={() => window.confirm(`${initial.name}님을 삭제할까요? 지난 근무표의 배치와 인건비 기록도 함께 삭제됩니다. 기록을 남기려면 퇴사 처리를 쓰세요.`) && remove.mutate()}>
             삭제
+          </Button>
+        )}
+        {s.id > 0 && (
+          <Button
+            disabled={retire.isPending}
+            onClick={() =>
+              (initial.retiredAt || window.confirm(`${initial.name}님을 퇴사 처리할까요? 오늘 뒤의 근무는 모든 근무표에서 빠지고, 새 근무표와 알바생 링크에 나오지 않습니다. 지난 기록은 남습니다.`)) && retire.mutate()
+            }
+          >
+            {initial.retiredAt ? '퇴사 취소' : '퇴사 처리'}
           </Button>
         )}
         <Button variant="primary" className="ml-auto" disabled={!s.name.trim() || badHours || save.isPending} onClick={() => save.mutate()}>

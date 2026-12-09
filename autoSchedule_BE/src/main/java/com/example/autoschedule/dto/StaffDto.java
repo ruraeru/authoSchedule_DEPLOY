@@ -52,5 +52,7 @@ public class StaffDto {
             /** 알바생이 링크에서 PIN 을 정했는지 */
             boolean hasPin,
             /** 알바생이 링크에서 가능 시간을 마지막으로 낸 시각(ISO). 미제출이면 null */
-            String availabilitySubmittedAt) {}
+            String availabilitySubmittedAt,
+            /** 퇴사 처리한 날(YYYY-MM-DD). 재직 중이면 null */
+            String retiredAt) {}
 }

@@ -51,6 +51,9 @@
   - 인건비 출처: 서버 한 곳. 근무표 응답의 `totals`(대시보드·목록, 옛 백엔드엔 없을 수 있어 optional)와 report `summary`는 같은 값이다. `lib/rules.ts`는 시간 기반 규칙 검증만 하고 금액을 계산하지 않는다. 최저임금은 report의 `minimumWage`(월 기준)를 우선하고 없으면 `store.minimumWage`.
 - 직원·알바생 관리: `/staff` → `pages/Staff.tsx`. 알바생은 "가능한 근무 파트" 표(행=파트, 열=요일), 직원은 요일별 고정 근무 시각.
 - 알바생 링크: `/s/:code` → `pages/Portal.tsx`. 사이드바·사장님 로그인 없이 뜬다. 이름 선택 → PIN 4자리(처음이면 정한다) → 내 근무 / 전체 근무표(확정본만) / 가능 시간 제출. 토큰은 `localStorage`의 `worker:{code}`에 두고 `api/portal.ts`가 헤더로 보낸다. 사장님 쪽은 `components/ShareLink.tsx`(구성원 화면, 확정된 근무표 편집기)에서 링크를 복사·교체하고, 구성원 표의 "가능 시간" 열과 대시보드 배지로 제출 여부를 본다.
+- 공개 페이지(로그인 없이): `/about` 소개(`pages/Landing.tsx`, 로그아웃 상태로 `/`에 오면 여기로 보낸다), `/terms`·`/privacy`(`pages/Legal.tsx`, 운영자·문의처는 `lib/legal.ts`), `/forgot-password`·`/reset-password?token=`(`pages/Reset.tsx`). 가입 화면은 약관 동의 체크가 있어야 제출된다.
+- 계정: 매장 설정 아래 `pages/settings/AccountCard.tsx`(비밀번호 변경, 회원 탈퇴). 둘 다 끝나면 화면도 로그아웃한다.
+- 퇴사 처리: 구성원 폼의 "퇴사 처리/퇴사 취소". `useStaff()`는 재직자만, `useAllStaff()`는 퇴사자 포함이다. 근무표 화면은 `staffFor(all, schedule)`로 그 표에 근무가 남은 퇴사자만 더 보여준다.
 - 템플릿: `/templates`.
 - 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
 
