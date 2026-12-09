@@ -4,6 +4,8 @@ import com.example.autoschedule.dto.TemplateDto;
 import com.example.autoschedule.entity.*;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.repository.*;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
@@ -19,6 +21,17 @@ import static org.mockito.Mockito.*;
 
 /** 지난달 근무표 복사: 2026-11 의 첫 온전한 주(11/2~11/8)를 2026-12 에 반복한다. */
 class TemplateServiceCopyPreviousMonthTest {
+
+    /** 쓰기용 매장 조회(findLocked)는 요청 안에서만 된다: 헤더 없는 요청을 둔다 */
+    @BeforeEach
+    void request() {
+        CurrentStoreTest.header(null);
+    }
+
+    @AfterEach
+    void clearRequest() {
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
 
     final StoreRepository stores = mock(StoreRepository.class);
     final WorkerRepository workers = mock(WorkerRepository.class);

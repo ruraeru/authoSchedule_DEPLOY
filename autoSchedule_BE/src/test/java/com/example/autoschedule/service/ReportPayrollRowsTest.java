@@ -102,13 +102,14 @@ class ReportPayrollRowsTest {
 
         WorkerRow a = row(r, 1L);
         assertThat(a.getHourlyWage()).isEqualTo(10_000);
-        assertThat(a.getWorkDays()).isEqualTo(6);
+        assertThat(a.getWorkDays()).isEqualTo(6); // 1/1, 1/4~1/8. 1/1 은 주휴는 12월 귀속이어도 1월 날짜라 근무일이다
         assertThat(a.getWorkHours()).isEqualTo(24.0);
         assertThat(a.getBasePay()).isEqualTo(240_000);
         assertThat(a.getWeeklyHolidayPay()).isEqualTo(40_000); // 1/4 주만. 1/1 토막 주는 12월 귀속
 
         WorkerRow b = row(r, 2L); // 15시간 미만, 가산 없음: null 이 아니라 0
-        assertThat(b.getWorkDays()).isEqualTo(2);
+        assertThat(b.getHourlyWage()).isEqualTo(11_000);
+        assertThat(b.getWorkDays()).isEqualTo(2); // 1/5, 1/6
         assertThat(b.getBasePay()).isEqualTo(88_000);
         assertThat(b.getWeeklyHolidayPay()).isZero();
         assertThat(b.getOvertimePremium()).isZero();
@@ -117,7 +118,9 @@ class ReportPayrollRowsTest {
 
         WorkerRow c = row(r, 3L);
         assertThat(c.getEmploymentType()).isEqualTo(Worker.EmploymentType.FULL_TIME);
-        assertThat(c.getWorkDays()).isEqualTo(6); // 연차만 있는 날은 근무일이 아니다
+        assertThat(c.getHourlyWage()).isEqualTo(12_000);
+        // 1/4~1/9 여섯 날. 연차만 있는 1/11 은 근무일이 아니고(세면 7), 주 판정용으로 넘어온 12/28·12/29 는 이웃 달이라 세지 않는다(세면 8)
+        assertThat(c.getWorkDays()).isEqualTo(6);
         assertThat(c.getWorkHours()).isEqualTo(48.0);
         assertThat(c.getLeaveHours()).isEqualTo(8.0);
         assertThat(c.getBasePay()).isEqualTo(12_000 * 56);
@@ -125,10 +128,15 @@ class ReportPayrollRowsTest {
         assertThat(c.getOvertimePremium()).isEqualTo(48_000);
 
         WorkerRow m = row(r, 4L);
+        assertThat(m.getHourlyWage()).isEqualTo(10_700);
+        assertThat(m.getWorkDays()).isEqualTo(1); // 1/12
         assertThat(m.getBasePay()).isEqualTo(53_500);
         assertThat(m.getNightPremium()).isEqualTo(5_350);
 
-        assertThat(row(r, 5L).getTotalPay()).isEqualTo(32_100);
+        WorkerRow x = row(r, 5L); // 퇴사자: 1/4 하루 3시간
+        assertThat(x.getHourlyWage()).isEqualTo(10_700);
+        assertThat(x.getWorkDays()).isEqualTo(1);
+        assertThat(x.getTotalPay()).isEqualTo(32_100);
     }
 
     @Test

@@ -17,7 +17,8 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
 /**
- * AI 생성 한 번이 요청 스레드를 몇 분 잡으므로 (a) 매장당 동시 1건, (b) 서버 전체 동시 N건, (c) 매장당 하루 상한을 둔다.
+ * AI 생성 한 번이 요청 스레드를 몇 분 잡으므로 (a) 매장당 동시 1건, (b) 서버 전체 동시 N건, (c) 계정(사용자)당 하루 상한을 둔다.
+ * 하루 상한은 매장이 아니라 계정으로 센다: 매장을 여러 개 만들어도 늘지 않는다.
  * DB 트랜잭션 밖에서만 부른다(락을 쥔 채로 기다리지 않게).
  */
 @Slf4j
@@ -33,7 +34,7 @@ public class AiGenerationLimiter {
     private final Clock clock;
     private final Set<Long> running = ConcurrentHashMap.newKeySet();
     // shortcut: 메모리 카운터라 재시작하면 초기화된다, 요금제 한도를 붙일 때 DB로 옮긴다
-    private final Map<Long, Day> daily = new ConcurrentHashMap<>();
+    private final Map<Long, Day> daily = new ConcurrentHashMap<>(); // 사용자 id → 오늘 횟수
 
     @Autowired
     public AiGenerationLimiter(@Value("${ai.max-concurrent-generations:2}") int maxConcurrent,
@@ -47,11 +48,11 @@ public class AiGenerationLimiter {
         this.clock = clock;
     }
 
-    public <T> T run(long storeId, Supplier<T> work) {
+    public <T> T run(long userId, long storeId, Supplier<T> work) {
         LocalDate today = LocalDate.now(clock);
-        Day d = daily.get(storeId);
+        Day d = daily.get(userId);
         if (d != null && d.date().equals(today) && d.count() >= dailyCap) {
-            log.warn("AI generation daily cap reached: storeId={}", storeId);
+            log.warn("AI generation daily cap reached: userId={}, storeId={}", userId, storeId);
             throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "오늘 근무표를 만들 수 있는 횟수를 모두 썼습니다. 내일 다시 시도해 주세요.");
         }
         if (!running.add(storeId)) {
@@ -64,7 +65,7 @@ public class AiGenerationLimiter {
             }
             try {
                 if (daily.size() > 10_000) daily.values().removeIf(v -> !v.date().equals(today));
-                daily.merge(storeId, new Day(today, 1), (old, one) ->
+                daily.merge(userId, new Day(today, 1), (old, one) ->
                         old.date().equals(today) ? new Day(today, old.count() + 1) : one);
                 return work.get();
             } finally {

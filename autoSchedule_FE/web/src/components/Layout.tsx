@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { auth } from '../api/auth';
 import { useStore, useStores } from '../api/queries';
+import { storeLabels } from '../lib/stores';
 import { useAuth } from '../store/auth';
 import { switchStore } from '../store/currentStore';
 import Icon, { Mark, type IconName } from './Icon';
@@ -49,9 +50,9 @@ export default function Layout() {
                     e.target.value = String(store.id); // 떠나기를 취소하면 예전 매장 그대로 보이게
                   }}
                 >
-                  {stores.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {[s.name, s.branch].filter(Boolean).join(' · ')}
+                  {storeLabels(stores).map((label, i) => (
+                    <option key={stores[i].id} value={stores[i].id}>
+                      {label}
                     </option>
                   ))}
                 </select>

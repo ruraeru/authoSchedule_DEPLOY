@@ -8,8 +8,8 @@ import type { Store } from '../../types';
 
 const MAX_STORES = 5;
 
-/** 매장 추가와 지금 보는 매장의 삭제. 둘 다 끝나면 화면을 다시 띄운다(switchStore) */
-export default function StoresCard({ store }: { store: Store }) {
+/** 매장 추가와 지금 보는 매장의 삭제. 둘 다 끝나면 화면을 다시 띄운다(switchStore). dirty: 같은 화면의 매장 설정에 저장 안 한 변경이 있다 */
+export default function StoresCard({ store, dirty }: { store: Store; dirty: boolean }) {
   const { data: stores } = useStores();
   const [name, setName] = useState('');
   const [removing, setRemoving] = useState(false);
@@ -29,7 +29,8 @@ export default function StoresCard({ store }: { store: Store }) {
           className="max-w-sm space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            if (name.trim() && !full) add.mutate();
+            // 추가하면 화면이 다시 떠서 위 설정의 저장 안 한 변경이 사라진다
+            if (name.trim() && !full && (!dirty || window.confirm('저장하지 않은 매장 설정이 있습니다. 매장을 추가하면 그 변경은 사라집니다. 계속할까요?'))) add.mutate();
           }}
         >
           <h3 className="font-medium">매장 추가</h3>

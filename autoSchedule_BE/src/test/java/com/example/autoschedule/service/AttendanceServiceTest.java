@@ -328,26 +328,132 @@ class AttendanceServiceTest {
     }
 
     @Test
-    void aRecordWhoseShiftWasEditedStaysAsAnOrphan() {
+    void todayKeepsYesterdaysShiftThatIsStillWorkingAfterMidnight() {
+        schedule.addShift(shift("night", b, D, 22, 2));
+        at(22, 0).clockIn(b, "night");
+        // 다음 날 00:30: 오늘 근무는 없고, 어제 근무 중 "근무 중"인 것만 남는다(미출근·출근 전이던 어제 근무는 빠진다)
+        assertThat(at(D.plusDays(1).atTime(0, 30)).today(1L))
+                .extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::date, AttendanceDto.Row::status)
+                .containsExactly(tuple("night", "2027-01-12", "WORKING"));
+        // 퇴근을 누를 수 있는 시간이 지나면(02:00 + 6시간) 빠진다
+        assertThat(at(D.plusDays(1).atTime(8, 1)).today(1L)).isEmpty();
+    }
+
+    @Test
+    void todayOnTheFirstLooksInLastMonthsConfirmedSchedule() {
+        LocalDate last = LocalDate.of(2027, 1, 31);
+        schedule.addShift(shift("eom", b, last, 22, 2));
+        at(last.atTime(22, 0)).clockIn(b, "eom");
+        // 2/1 00:30: 2월 근무표는 없고 어제 근무는 1월 확정본에 있다
+        assertThat(at(LocalDate.of(2027, 2, 1).atTime(0, 30)).today(1L))
+                .extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::status).containsExactly(tuple("eom", "WORKING"));
+    }
+
+    // ---------------------------------------------------------------- 출근 뒤 옮겨진 근무
+
+    @Test
+    void aShiftMovedAfterClockInKeepsItsRecord() {
+        at(9, 0).clockIn(b, "s2");
+        // 사장님이 그 근무를 08:45 시작으로 고쳤다(근무 id 도 바뀔 수 있다)
+        s2.setId("s2-new");
+        s2.setStartTime(LocalTime.of(8, 45));
+
+        // 한 줄뿐이고 근무표에 없는 기록은 없다. 지각은 지금 계획 시각으로 따진다
+        AttendanceDto.Month got = at(12, 0).month(1L, 2L);
+        assertThat(got.rows()).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::start, AttendanceDto.Row::clockIn,
+                        AttendanceDto.Row::statusText, AttendanceDto.Row::lateMinutes)
+                .containsExactly(tuple("s2-new", "08:45", "09:00", "근무 중 · 지각 15분", 15), tuple("s1", "09:00", null, "출근 전", 0),
+                        tuple("late", "22:00", null, "출근 전", 0));
+        assertThat(at(12, 0).today(1L).get(0)).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::id, AttendanceDto.Row::status)
+                .containsExactly("s2-new", 1L, "WORKING");
+        assertThat(at(12, 0).mine(b)).containsExactly(new AttendanceDto.Mine("s2-new", "2027-01-12", "09:00", null));
+        // 읽기만 해서는 저장된 계획 시각을 고치지 않는다
+        assertThat(saved.get(0).getPlannedStart()).isEqualTo(LocalTime.of(9, 0));
+
+        // 다시 출근을 눌러도 새 기록이 생기지 않고, 퇴근이 되며 그때 키가 지금 근무에 맞춰진다
+        assertThat(at(12, 0).clockIn(b, "s2-new").clockIn()).isEqualTo("09:00");
+        assertThat(at(13, 5).clockOut(b, "s2-new")).isEqualTo(new AttendanceDto.Mine("s2-new", "2027-01-12", "09:00", "13:05"));
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getPlannedStart()).isEqualTo(LocalTime.of(8, 45));
+        assertThat(saved.get(0).getPlannedEnd()).isEqualTo(LocalTime.of(13, 0));
+    }
+
+    @Test
+    void theOwnerCorrectsOrClearsTheRecordOfAMovedShift() {
+        at(9, 0).clockIn(b, "s2");
+        s2.setStartTime(LocalTime.of(9, 30));
+        s2.setEndTime(LocalTime.of(13, 30));
+
+        // 화면은 지금 계획 시작(09:30)으로 가리킨다
+        AttendanceDto.Row got = at(15, 0).save(1L, edit(b, D, "09:30", "09:30", "13:30"));
+        assertThat(got).extracting(AttendanceDto.Row::id, AttendanceDto.Row::shiftId, AttendanceDto.Row::statusText, AttendanceDto.Row::edited)
+                .containsExactly(1L, "s2", "정상", true);
+        assertThat(saved).hasSize(1);
+        assertThat(saved.get(0).getPlannedStart()).isEqualTo(LocalTime.of(9, 30));
+        assertThat(saved.get(0).getPlannedEnd()).isEqualTo(LocalTime.of(13, 30));
+
+        // 다시 옮긴 뒤 옛 시작(09:30)으로 가리켜도 같은 줄이다
+        s2.setStartTime(LocalTime.of(10, 0));
+        assertThat(at(15, 0).save(1L, edit(b, D, "09:30", "10:00", "13:30")))
+                .extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::start, AttendanceDto.Row::status).containsExactly("s2", "10:00", "DONE");
+        assertThat(saved.get(0).getPlannedStart()).isEqualTo(LocalTime.of(10, 0));
+
+        // 지우기는 줄의 기록 id 로 한다
+        s2.setStartTime(LocalTime.of(10, 30));
+        Long id = at(15, 0).month(1L, 2L).rows().stream().filter(r -> "s2".equals(r.shiftId())).findFirst().orElseThrow().id();
+        at(15, 0).delete(1L, id);
+        assertThat(saved).isEmpty();
+    }
+
+    @Test
+    void aRecordIsNotReattachedWhenItIsAmbiguous() {
+        // 가 는 그날 근무가 둘(s1, late)이다. s1 에 출근한 뒤 s1 이 옮겨지면 기록 없는 근무가 둘이라 어느 것인지 알 수 없다
         at(9, 0).clockIn(a, "s1");
-        at(13, 0).clockOut(a, "s1");
-        // 사장님이 그 근무를 10시 시작으로 고쳤다(근무 id 도 바뀔 수 있다)
-        s1.setId("s1-new");
-        s1.setStartTime(LocalTime.of(10, 0));
+        s1.setStartTime(LocalTime.of(9, 30));
+        assertThat(at(12, 0).month(1L, 2L).rows()).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::start, AttendanceDto.Row::status)
+                .containsExactly(tuple(null, "09:00", "ORPHAN"), tuple("s2", "09:00", "BEFORE"), tuple("s1", "09:30", "BEFORE"),
+                        tuple("late", "22:00", "BEFORE"));
+        assertThat(status(catchThrowable(() -> at(13, 0).clockOut(a, "s1")))).isEqualTo(HttpStatus.BAD_REQUEST);
+
+        // 기록도 둘, 옮겨진 근무도 둘
+        at(22, 0).clockIn(a, "late");
+        late.setStartTime(LocalTime.of(22, 30));
+        assertThat(at(23, 0).month(1L, 2L).rows()).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::status)
+                .containsExactly(tuple(null, "ORPHAN"), tuple("s2", "NO_SHOW"), tuple("s1", "NO_SHOW"), tuple(null, "ORPHAN"), tuple("late", "BEFORE"));
+        assertThat(saved).extracting(Attendance::getPlannedStart).containsExactly(LocalTime.of(9, 0), LocalTime.of(22, 0));
+    }
+
+    @Test
+    void aRecordOfADeletedShiftIsNotAttachedToAnotherShiftOfThatDay() {
+        // 가 는 s1(09:00)에 출근했고 그 근무가 지워졌다. 남은 근무(late 22:00)는 시간이 겹치지 않으니 그 기록의 것이 아니다
+        at(9, 0).clockIn(a, "s1");
+        schedule.getShifts().remove(s1);
+        assertThat(at(12, 0).month(1L, 2L).rows()).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::start, AttendanceDto.Row::status)
+                .contains(tuple(null, "09:00", "ORPHAN"), tuple("late", "22:00", "BEFORE"));
+        // 밤 근무에는 새로 출근할 수 있다
+        assertThat(at(22, 0).clockIn(a, "late").clockIn()).isEqualTo("22:00");
+        assertThat(saved).hasSize(2);
+    }
+
+    @Test
+    void aRecordWhoseShiftWasDeletedStaysAsAnOrphan() {
+        at(9, 0).clockIn(b, "s2");
+        at(13, 0).clockOut(b, "s2");
+        // 근무가 통째로 지워졌다: 그 사람의 그날 근무가 없으니 이어 붙일 곳이 없다
+        schedule.getShifts().remove(s2);
 
         AttendanceDto.Month got = at(23, 0).month(1L, 2L);
         assertThat(got.rows()).extracting(AttendanceDto.Row::shiftId, AttendanceDto.Row::start, AttendanceDto.Row::end,
                         AttendanceDto.Row::status, AttendanceDto.Row::statusText)
-                .contains(tuple(null, "09:00", "13:00", "ORPHAN", "근무표에 없는 기록"), tuple("s1-new", "10:00", "13:00", "NO_SHOW", "미출근"));
-        assertThat(saved).hasSize(1);
+                .contains(tuple(null, "09:00", "13:00", "ORPHAN", "근무표에 없는 기록"));
         // 실제로 일한 시간은 합계에 남는다
-        assertThat(got.totals().get(0)).isEqualTo(new AttendanceDto.Total(1L, "가", 0, 1, 240));
+        assertThat(got.totals()).contains(new AttendanceDto.Total(2L, "나", 0, 0, 240));
 
-        // 근무가 통째로 지워져도 기록은 남고, 사장님이 고치거나 지울 수 있다
-        schedule.getShifts().remove(s1);
-        AttendanceDto.Row fixed = at(23, 0).save(1L, edit(a, D, "09:00", "09:00", "12:30"));
+        // 기록은 남고, 사장님이 고치거나 지울 수 있다
+        AttendanceDto.Row fixed = at(23, 0).save(1L, edit(b, D, "09:00", "09:00", "12:30"));
         assertThat(fixed).extracting(AttendanceDto.Row::status, AttendanceDto.Row::workedMinutes, AttendanceDto.Row::edited)
                 .containsExactly("ORPHAN", 210, true);
+        assertThat(saved.get(0).getPlannedStart()).isEqualTo(LocalTime.of(9, 0));
     }
 
     @Test

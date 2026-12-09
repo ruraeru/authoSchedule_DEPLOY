@@ -71,7 +71,7 @@ export default function Settings() {
         </dl>
       </Card>
       <PartsCard form={form} set={set} saved={store} />
-      <StoresCard store={store} />
+      <StoresCard store={store} dirty={dirty} />
       <AccountCard />
     </div>
   );

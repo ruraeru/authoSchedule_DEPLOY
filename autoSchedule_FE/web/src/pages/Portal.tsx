@@ -257,7 +257,9 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                         </button>
                       </span>
                     ) : (
-                      asking !== s.id && (
+                      // 퇴근 전이라 남아 있는 어제 근무는 대타를 요청할 수 없다(서버도 지난 근무는 400)
+                      asking !== s.id &&
+                      s.date >= today && (
                         <button type="button" className={cx(linkButton, 'shrink-0')} onClick={() => ask(s.id)}>
                           대타 요청
                         </button>

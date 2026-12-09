@@ -102,6 +102,7 @@ public class AccountService {
     /** 탈퇴: 모든 매장과 그 구성원, 근무표, 템플릿까지 지운다. 되돌릴 수 없다. */
     @Transactional
     public void delete(Long userId, String password) {
+        userRepository.findWithLockById(userId); // 매장 추가·삭제와 같은 순서(사용자 행 먼저)로 잠근다
         User user = verified(userId, password);
         storeRepository.findByUserIdOrderByIdAsc(userId).forEach(this::purge);
         refreshTokenRepository.deleteByUserId(userId);
