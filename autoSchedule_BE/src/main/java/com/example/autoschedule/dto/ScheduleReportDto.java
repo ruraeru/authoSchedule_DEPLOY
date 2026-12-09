@@ -80,6 +80,10 @@ public class ScheduleReportDto {
         private Long workerId;
         private String name;
         private Worker.EmploymentType employmentType;
+        /** 계산에 쓴 시급(원) */
+        private int hourlyWage;
+        /** 이 달에 실제 근무가 있는 날 수(연차만 있는 날 제외) */
+        private int workDays;
         private double workHours;
         private double leaveHours;
         private double overtimeHours;

@@ -18,6 +18,7 @@ import { useValidation } from '../../lib/useValidation';
 import { useEditor } from '../../store/editor';
 import DayView from './DayView';
 import MonthView from './MonthView';
+import PayrollDialog from './PayrollDialog';
 import PartView from './PartView';
 import PersonView from './PersonView';
 import ShiftDialog, { type DialogTarget } from './ShiftDialog';
@@ -331,11 +332,13 @@ export default function ScheduleEditor() {
           </div>
         )}
           <SidePanel
+            key={id}
             id={id}
             dirty={dirty}
             comment={draft.aiComment}
             engine={draft.engine}
             fallbackWage={store.minimumWage}
+            storeName={store.name}
             actions={
               <div className="flex flex-col gap-2">
                 <div className="flex gap-2">
@@ -454,8 +457,9 @@ function Legend() {
   );
 }
 
-function SidePanel({ id, dirty, comment, engine, fallbackWage, actions }: { id: number; dirty: boolean; comment: string; engine?: Schedule['engine']; fallbackWage: number; actions: ReactNode }) {
+function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, actions }: { id: number; dirty: boolean; comment: string; engine?: Schedule['engine']; fallbackWage: number; storeName: string; actions: ReactNode }) {
   const { data: r, error, isPending } = useReport(id);
+  const [payroll, setPayroll] = useState(false);
   const row = (label: string, n: number) => (
     <div className="flex justify-between">
       <span className="text-muted">{label}</span>
@@ -499,8 +503,14 @@ function SidePanel({ id, dirty, comment, engine, fallbackWage, actions }: { id: 
             ))}
           </div>
         )}
-        <div className="mt-4">{actions}</div>
+        <div className="mt-4 flex flex-col gap-2">
+          <Button size="sm" onClick={() => setPayroll(true)} disabled={!r} title="사람별 급여 표를 보고 CSV 파일로 내려받습니다">
+            급여 내보내기
+          </Button>
+          {actions}
+        </div>
       </Card>
+      {payroll && r && <PayrollDialog report={r} storeName={storeName} dirty={dirty} onClose={() => setPayroll(false)} />}
 
       {comment && (
         <Card className="p-4">

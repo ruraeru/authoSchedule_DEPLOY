@@ -174,7 +174,27 @@ export interface ScheduleReport {
   summary: ScheduleTotals & {
     holidayPayTargets: { workerId: number; name: string; qualifyingWeeks: number }[];
   };
+  /** 사람별 줄. summary와 같은 계산에서 나와 더하면 summary와 같다. 그 근무표에 근무가 남은 퇴사자도 들어 있다 */
+  workers: ReportWorker[];
   warnings: string[];
+}
+
+export interface ReportWorker {
+  workerId: number;
+  name: string;
+  employmentType: EmploymentType;
+  hourlyWage: number;
+  /** 이 달에 실제 근무가 있는 날 수(연차만 있는 날 제외) */
+  workDays: number;
+  /** 휴게를 뺀 근무시간 */
+  workHours: number;
+  /** 유급 연차 시간(직원). 기본급에 들어 있다 */
+  leaveHours: number;
+  basePay: number;
+  weeklyHolidayPay: number;
+  overtimePremium: number;
+  nightPremium: number;
+  totalPay: number;
 }
 
 /** 사장님이 처리할 대타 요청 한 건 */

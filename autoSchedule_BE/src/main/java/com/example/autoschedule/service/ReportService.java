@@ -55,6 +55,7 @@ public class ReportService {
             Worker w = byId.get(wr.worker().id());
             rows.add(WorkerRow.builder()
                     .workerId(w.getId()).name(w.getName()).employmentType(w.getEmploymentType())
+                    .hourlyWage(wr.worker().hourlyWage()).workDays(wr.workDays())
                     .workHours(hours(wr.workMinutes())).leaveHours(hours(wr.leaveMinutes()))
                     .overtimeHours(hours(wr.overtimeMinutes())).nightHours(hours(wr.nightMinutes()))
                     .basePay(wr.basePay()).weeklyHolidayPay(wr.weeklyHolidayPay())

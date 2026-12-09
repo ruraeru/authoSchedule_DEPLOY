@@ -35,7 +35,7 @@ public final class LaborCostCalculator {
 
     public record WorkerResult(WorkerInfo worker, int workMinutes, int leaveMinutes, int overtimeMinutes,
                                int nightMinutes, long basePay, long weeklyHolidayPay, long overtimePremium,
-                               long nightPremium, List<WeekLine> weeks, int qualifyingWeeks) {
+                               long nightPremium, List<WeekLine> weeks, int qualifyingWeeks, int workDays) {
         public long total() {
             return basePay + weeklyHolidayPay + overtimePremium + nightPremium;
         }
@@ -97,10 +97,12 @@ public final class LaborCostCalculator {
         Map<LocalDate, Integer> weekMinutes = new TreeMap<>();
         int workInMonth = 0;
         int leaveInMonth = 0;
+        int workDays = 0; // 이 달에 실제 근무가 있는 날 수(연차만 있는 날 제외)
         for (Map.Entry<LocalDate, List<PayBlock>> e : byDay.entrySet()) {
             LocalDate date = e.getKey();
             LocalDate monday = date.with(DayOfWeek.MONDAY);
             boolean inMonth = YearMonth.from(date).equals(month);
+            if (inMonth && e.getValue().stream().anyMatch(b -> !b.leave())) workDays++;
             for (PayBlock b : e.getValue()) {
                 if (b.leave()) {
                     if (!w.fullTime()) continue; // 유급 연차는 직원만
@@ -140,7 +142,7 @@ public final class LaborCostCalculator {
         long basePay = Math.round((long) w.hourlyWage() * (workInMonth + leaveInMonth) / 60.0);
         return new WorkerResult(w, workInMonth, leaveInMonth, overtime, nightMin, basePay, Math.round(holidayPay),
                 Math.round(w.hourlyWage() * rules.premiumRate() * overtime / 60.0),
-                Math.round(w.hourlyWage() * rules.premiumRate() * nightMin / 60.0), weeks, qualifying);
+                Math.round(w.hourlyWage() * rules.premiumRate() * nightMin / 60.0), weeks, qualifying, workDays);
     }
 
     /**
