@@ -18,8 +18,8 @@ public interface ScheduleRepository extends JpaRepository<Schedule, Long> {
 
     List<Schedule> findByStoreIdAndTargetYearMonth(Long storeId, String targetYearMonth);
 
-    /** 월간 조회: 확정본이 있으면 그것, 없으면 작성 중 */
-    Optional<Schedule> findFirstByStoreIdAndTargetYearMonthOrderByStatusDescIdDesc(Long storeId, String targetYearMonth);
+    /** 월간 조회: 확정본이 있으면 그것, 없으면 작성 중. status 는 MySQL ENUM(CONFIRMED, DRAFT) 이라 오름차순이 확정본 먼저다 */
+    Optional<Schedule> findFirstByStoreIdAndTargetYearMonthOrderByStatusAscIdDesc(Long storeId, String targetYearMonth);
 
     /** 같은 달 정리 규칙: 새로 만들 때 기존 DRAFT 삭제 (CONFIRMED는 유지) */
     List<Schedule> findByStoreIdAndTargetYearMonthAndStatus(Long storeId, String targetYearMonth, Schedule.Status status);

@@ -42,7 +42,19 @@ export default function Schedules() {
       />
       {remove.error && <p className="mb-3 text-sm text-danger">{remove.error.message}</p>}
       <Card>
-        {data.length === 0 && <p className="p-8 text-center text-sm text-muted">근무표가 없습니다.</p>}
+        {data.length === 0 && (
+          <div className="p-8 text-center">
+            <p className="text-sm text-muted">아직 근무표가 없습니다. 한 달 근무표를 만들어 두면 여기서 고치고 확정해 알바생에게 공유합니다.</p>
+            <div className="mt-4 flex justify-center gap-2">
+              <Link to="/schedules/new">
+                <Button>자동 생성</Button>
+              </Link>
+              <Link to="/schedules/manual">
+                <Button>직접 만들기</Button>
+              </Link>
+            </div>
+          </div>
+        )}
         <ul className="divide-y divide-line">
           {data.map((s) => (
             <li key={s.id} className="flex items-center hover:bg-bg">

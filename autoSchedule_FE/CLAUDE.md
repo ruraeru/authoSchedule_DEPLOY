@@ -43,8 +43,9 @@
 - 근무표 목록: `/schedules` → `pages/Schedules.tsx`. 행마다 삭제 버튼(확인 창, `api.deleteSchedule`).
 - 자동 생성: `/schedules/new` → `Generate.tsx`. 기본은 규칙 생성(즉시), "AI로 생성"을 켜면 진행률 막대(걸린 시간으로 추정)를 띄운다.
 - 직접 만들기: `/schedules/manual` → `CreateSchedule.tsx`.
+  - "지난달 근무표 복사" 체크: 고른 달의 앞 달 근무표가 목록에 있을 때만 켤 수 있고, `api.copyPreviousMonth(periodStart)`(`POST /templates/copy-previous-month`)로 앞 달 첫 온전한 주(월~일)를 한 달에 반복한 작성 중 근무표를 만든다.
 - 에디터: `/schedules/:id` → `pages/schedule/ScheduleEditor.tsx`.
-  - 처음 여는 보기는 1024px 이상이면 인원별, 미만이면 일간이다(주간 표가 가로로 넘쳐서).
+  - 처음 여는 보기는 1024px 이상이면 인원별, 미만이면 주간 목록(`WeekListView`, 날짜별 세로 목록, 끌어 옮기기 없음)이다(주간 표가 가로로 넘쳐서).
   - 보기: 한 달(`MonthView`), 파트별, 인원별, 일간(06–24시, 익일 마감·자정 넘는 근무가 있으면 그 시각까지 늘림). 인원별 보기의 알바생은 고정 근무 파트 순서로 나열한다(`sortByPart`).
   - 기능: 전월·익월 이동, 고정 근무 채우기, 근무 추가·수정 창(`ShiftDialog`), 근무표 삭제(옆 패널, 확인 후 목록으로).
   - 옆 패널(모든 보기): 집계, 인건비 한 블록(`GET /api/schedules/{id}/report`: 총 근무시간·기본급·주휴·가산·합계·주휴 대상·최저임금 미만자·경고. 저장된 근무표 기준이라 저장·확정 때 다시 불러오고, 저장 안 된 편집이 있으면 "저장하면 다시 계산됩니다"를 띄운다), 자동 생성 결과/AI 브리핑(`aiComment`), 이미지 저장·템플릿 저장·다시 생성(자동·AI로 만든 근무표만, 새 초안을 만든다)·삭제.
@@ -55,6 +56,8 @@
 - 계정: 매장 설정 아래 `pages/settings/AccountCard.tsx`(비밀번호 변경, 회원 탈퇴). 둘 다 끝나면 화면도 로그아웃한다.
 - 퇴사 처리: 구성원 폼의 "퇴사 처리/퇴사 취소". `useStaff()`는 재직자만, `useAllStaff()`는 퇴사자 포함이다. 근무표 화면은 `staffFor(all, schedule)`로 그 표에 근무가 남은 퇴사자만 더 보여준다.
 - 템플릿: `/templates`.
+- 홈 화면 추가: `public/manifest.webmanifest`와 아이콘(`icon-*.png`, `apple-touch-icon.png`, `Mark` 그림으로 만든 것). `start_url`이 없어 추가한 그 주소(알바생 링크 포함)로 열린다. 서비스 워커는 없다.
+- 이미지 저장: 모든 보기에서 된다. 화면 밖에 1100px 너비로 그린 복사본을 찍는다(`ScheduleEditor.tsx` `exportName`).
 - 매장 설정: `/settings` → `pages/Settings.tsx`. 입력칸(`InfoRows`, `SizeRows`, `PartsCard`)과 `storeError`는 `pages/settings/fields.tsx`에 있고 마법사와 같이 쓴다. 영업시간은 평일과 주말·공휴일을 따로 정하고, "익일" 버튼으로 다음 날 새벽 마감을 고른다(종료를 24시 넘겨 저장: `26:00` = 익일 02:00, 최대 24시간). 근무 파트는 개수 제한 없이 추가할 수 있다. 사업장 규모는 자동/5인 미만/5인 이상 중에서 고르고, 수동으로 바꿀 때는 확인 창을 띄운다.
 
 ## 디자인 시스템 (파스텔)

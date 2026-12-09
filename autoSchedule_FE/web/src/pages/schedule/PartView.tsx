@@ -5,7 +5,7 @@ import { placeBreak, withTimes } from '../../lib/rules';
 import { useEditor } from '../../store/editor';
 import type { Schedule, Staff, Store } from '../../types';
 import type { DialogTarget } from './ShiftDialog';
-import { DayHeader, DraggableShift, DropCell, GRID_COLS, OutCell } from './WeekGrid';
+import { DayHeader, DraggableShift, DropCell, gridCols, OutCell } from './WeekGrid';
 
 interface Props {
   schedule: Schedule;
@@ -50,7 +50,7 @@ export default function PartView({ schedule, staff, store, problems, dates, shor
       <div className="min-w-[980px]">
         <DayHeader dates={dates} first="파트" short={short} />
         {rows.map((r) => (
-          <div key={r.id} className={cx('grid border-b border-line', GRID_COLS)}>
+          <div key={r.id} className="grid border-b border-line" style={gridCols(dates)}>
             <div className="flex items-center gap-2.5 px-4 py-3">
               <span
                 className={cx(

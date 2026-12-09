@@ -19,9 +19,13 @@ export default function CreateSchedule() {
   const months = [0, 1, 2, 3].map((i) => addMonths(thisMonth, i));
   const [month, setMonth] = useState(months[1]);
   const [prefill, setPrefill] = useState(true);
+  const [copy, setCopy] = useState(false);
+  // 지난달 근무표가 없는 달로 바꾸면 복사 선택은 무시된다
+  const prev = schedules?.find((s) => s.periodStart === addMonths(month, -1));
+  const copying = copy && !!prev;
 
   const create = useMutation({
-    mutationFn: () => api.createSchedule(month, prefill),
+    mutationFn: () => (copying ? api.copyPreviousMonth(month) : api.createSchedule(month, prefill)),
     onSuccess: (s) => {
       qc.invalidateQueries({ queryKey: keys.schedules });
       navigate(`/schedules/${s.id}`);
@@ -46,12 +50,23 @@ export default function CreateSchedule() {
           </div>
         </Section>
         <Section title="시작 내용">
-          <label className="flex items-start gap-2.5 rounded-control border border-line-strong p-4">
-            <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={prefill} onChange={(e) => setPrefill(e.target.checked)} />
+          <label className={`flex items-start gap-2.5 rounded-control border border-line-strong p-4 ${copying ? 'opacity-50' : ''}`}>
+            <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={prefill && !copying} disabled={copying} onChange={(e) => setPrefill(e.target.checked)} />
             <span>
               <span className="block text-sm font-bold">직원 고정 근무 미리 넣기</span>
               <span className="mt-0.5 block text-xs text-muted">
                 {fixed.length ? `${fixed.map((s) => s.name).join(', ')}님의 요일별 고정 근무를 한 달 내내 채워 둡니다.` : '고정 근무가 등록된 직원이 없습니다.'} 끄면 완전히 빈 근무표로 시작합니다.
+              </span>
+            </span>
+          </label>
+          <label className={`mt-2 flex items-start gap-2.5 rounded-control border border-line-strong p-4 ${prev ? '' : 'opacity-50'}`}>
+            <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={copying} disabled={!prev} onChange={(e) => setCopy(e.target.checked)} />
+            <span>
+              <span className="block text-sm font-bold">지난달 근무표 복사</span>
+              <span className="mt-0.5 block text-xs text-muted">
+                {prev
+                  ? `${monthLabel(prev.periodStart)} 첫째 주(월~일, 7일이 모두 그 달인 첫 주)의 요일별 근무를 한 달 내내 반복합니다. 퇴사한 사람과 휴무 요청일은 빠집니다.`
+                  : `${monthLabel(addMonths(month, -1))} 근무표가 없어 복사할 수 없습니다.`}
               </span>
             </span>
           </label>

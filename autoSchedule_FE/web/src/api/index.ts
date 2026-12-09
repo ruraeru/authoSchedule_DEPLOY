@@ -79,5 +79,8 @@ export const api = {
   deleteTemplate: (id: number): Promise<null> => http('DELETE', `/templates/${id}`),
   applyTemplate: (id: number, periodStart: string): Promise<Schedule> =>
     http('POST', `/templates/${id}/apply`, { periodStart }),
+  /** 지난달 근무표의 첫 온전한 주를 periodStart 의 달에 반복해 새 작성 중 근무표를 만든다 */
+  copyPreviousMonth: (periodStart: string): Promise<Schedule> =>
+    http('POST', '/templates/copy-previous-month', { periodStart }),
 };
 

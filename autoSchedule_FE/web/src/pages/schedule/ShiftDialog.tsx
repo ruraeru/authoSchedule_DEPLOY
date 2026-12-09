@@ -40,11 +40,14 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
   const firstPart = store.parts.find((p) => p.id === target.partId);
 
   const [staffId, setStaffId] = useState(shift?.staffId ?? target.staffId ?? staff.find((s) => s.employmentType === (firstPart ? 'PART_TIME' : 'FULL_TIME'))?.id ?? staff[0].id);
+  const [openedFor] = useState(staffId);
   const person = staff.find((s) => s.id === staffId)!;
   const fullTime = person.employmentType === 'FULL_TIME';
   const onLeave = draft.leaves.some((l) => l.staffId === staffId && l.date === date);
 
-  const [mode, setMode] = useState<Mode>(onLeave && !shift ? 'leave' : 'work');
+  const [picked, setMode] = useState<Mode>(onLeave && !shift ? 'leave' : 'work');
+  // 연차·휴무는 직원만 고른다. 고른 뒤 알바생으로 바꾸면 근무로 되돌린다
+  const mode: Mode = fullTime ? picked : 'work';
   const [partId, setPartId] = useState<string | null>(shift ? shift.partId : (firstPart?.id ?? null));
   const [start, setStart] = useState(shift?.start ?? firstPart?.start ?? '09:00');
   const [end, setEnd] = useState(shift?.end ?? firstPart?.end ?? '18:00');
@@ -70,7 +73,8 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
   const save = () => {
     edit((s) => {
       s.shifts = s.shifts.filter((x) => x.id !== shift?.id && !(mode !== 'work' && x.staffId === staffId && x.date === date));
-      s.leaves = s.leaves.filter((l) => !(l.staffId === staffId && l.date === date));
+      // 사람을 바꿔 넣은 근무가 그 사람의 연차를 말없이 지우지 않게 한다(겹치면 규칙 검사가 알려 준다)
+      if (mode !== 'work' || staffId === openedFor) s.leaves = s.leaves.filter((l) => !(l.staffId === staffId && l.date === date));
       if (mode === 'leave') s.leaves.push({ id: crypto.randomUUID(), staffId, date, type: 'ANNUAL' });
       if (mode === 'work')
         s.shifts.push(
@@ -126,7 +130,14 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
         </div>
       )}
       <Field label="구성원">
-        <select className={inputClass} value={staffId} onChange={(e) => setStaffId(Number(e.target.value))} disabled={!!shift}>
+        <select className={inputClass} value={staffId} onChange={(e) => {
+            const next = staff.find((s) => s.id === Number(e.target.value))!;
+            setStaffId(next.id);
+            // 앞 사람에게 고른 연차·휴무를 다음 사람에게 넘기지 않는다
+            setMode('work');
+            if (next.employmentType === 'PART_TIME' && partId === null && store.parts.length) choosePart(store.parts[0].id);
+          }}
+        >
           {staff.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name} ({s.employmentType === 'FULL_TIME' ? '직원' : '알바'}

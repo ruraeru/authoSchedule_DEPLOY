@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAllStaff, useSchedules, useStore } from '../api/queries';
 import { staffFor } from '../lib/rules';
 import PageHeader from '../components/PageHeader';
+import StartGuide from '../components/StartGuide';
 import TodayStrip from '../components/TodayStrip';
 import { Avatar, Badge, Button, Card, cx, QueryState, StatStrip } from '../components/ui';
 import { DAY_LABELS, datesBetween, dayLabel, hours, md, monthLabel, shortRange, toMin, weeksOf, won, ymd } from '../lib/time';
@@ -27,10 +28,13 @@ export default function Dashboard() {
     </Link>
   );
 
+  const guide = <StartGuide staff={staffQ.data ?? []} schedules={schedules} />;
+
   if (!current || !v)
     return (
-      <div>
+      <div className="space-y-5">
         <PageHeader title="대시보드" actions={newButton} />
+        {guide}
         <Card className="p-10 text-center text-sm text-muted">아직 근무표가 없습니다. 조건만 고르면 한 달 근무표를 바로 만들어 드려요.</Card>
       </div>
     );
@@ -80,13 +84,16 @@ export default function Dashboard() {
         }
       />
 
+      {guide}
+
       <Card className="px-6 pt-5 pb-6">
         <div className="mb-5 flex items-center justify-between gap-3">
           <div>
             <h2 className="font-bold">
-              {day === today ? '오늘' : '첫날'} · {dayLabel(day)}
+              {day === today ? '오늘' : '근무표 첫날'} · {dayLabel(day)}
             </h2>
             <p className="text-xs text-muted">
+              {day !== today && '오늘은 이 근무표 기간이 아닙니다 · 첫날 '}
               {new Set(dayShifts.map((s) => s.staffId)).size}명 근무
               {nowMin !== undefined && ` · 지금 ${working.length ? `${working.join('·')} 근무 중` : '근무자 없음'}`}
             </p>
