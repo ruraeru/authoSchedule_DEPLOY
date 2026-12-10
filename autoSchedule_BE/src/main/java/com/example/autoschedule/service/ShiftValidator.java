@@ -76,8 +76,8 @@ public final class ShiftValidator {
             if (prev != null && absStart(b) < maxEnd) {
                 out.add(new Violation(HttpStatus.CONFLICT,
                         b.workerName() + "님의 " + b.date() + " 근무(" + Minutes.format(b.startMin()) + "~"
-                                + Minutes.format(b.endMin()) + ")가 " + prev.date() + " 근무("
-                                + Minutes.format(prev.startMin()) + "~" + Minutes.format(prev.endMin()) + ")와 겹칩니다.",
+                                + Minutes.formatForPeople(b.endMin()) + ")가 " + prev.date() + " 근무("
+                                + Minutes.format(prev.startMin()) + "~" + Minutes.formatForPeople(prev.endMin()) + ")와 겹칩니다.",
                         List.of(b.id())));
             }
             if (absEnd(b) > maxEnd) {

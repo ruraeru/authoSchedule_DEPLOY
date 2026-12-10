@@ -1,5 +1,6 @@
 // 오늘 06~24시: 파트별 줄에 사람마다 막대. 지금 시각은 진한 세로선 (Figma DS TodayStrip)
 import { cx } from './ui';
+import { rangeText } from '../lib/shiftTime';
 import { fromMin, toMin } from '../lib/time';
 import type { Shift, Staff, Store } from '../types';
 
@@ -66,7 +67,7 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
                     <div
                       className={cx('absolute inset-y-0 flex items-center gap-1.5 overflow-hidden rounded-md px-2.5 text-xs whitespace-nowrap', TONE[l.tone] ?? TONE.staff, s.tentative && 'border-[1.5px] border-dashed border-staff bg-surface')}
                       style={{ left: pct(toMin(s.start)), right: `calc(100% - ${pct(toMin(s.end))})` }}
-                      title={`${name(s.staffId)} ${s.start}–${s.end}`}
+                      title={`${name(s.staffId)} ${rangeText(s.start, s.end)}`}
                     >
                       <span className="font-medium">{name(s.staffId)}</span>
                       <span className="tabular-nums">

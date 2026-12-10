@@ -43,7 +43,7 @@ export default function Layout() {
                 // 매장이 둘 이상인 계정만: 이름 자리가 전환 메뉴가 된다
                 <select
                   aria-label="매장 전환"
-                  className="-ml-1 max-w-full cursor-pointer truncate rounded-control bg-transparent py-0.5 pr-1 text-xs text-ink outline-none hover:bg-brand-subtle focus-visible:ring-2 focus-visible:ring-ink/10"
+                  className="-ml-1 max-w-full cursor-pointer truncate rounded-control bg-transparent py-0.5 pr-1 text-xs text-ink hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
                   value={store.id}
                   onChange={(e) => {
                     switchStore(Number(e.target.value));

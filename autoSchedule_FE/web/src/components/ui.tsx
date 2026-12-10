@@ -10,27 +10,26 @@ export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2
 
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
+/** 버튼 모양. 다른 화면으로 가는 버튼은 a 안에 button 을 넣지 않고 <Link className={buttonClass()}> 로 쓴다(Tab 이 한 번만 멈춘다) */
+export const buttonClass = (variant: ButtonVariant = 'secondary', size: 'sm' | 'md' = 'md', className?: string) =>
+  cx(
+    'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors', focusRing, 'disabled:cursor-not-allowed disabled:opacity-40',
+    size === 'md' ? 'h-10 px-[18px] text-sm' : 'h-8 px-3 text-xs',
+    // 검정(primary)은 화면당 하나
+    variant === 'primary' && 'bg-ink text-white hover:bg-ink/85',
+    variant === 'secondary' && 'border border-line-strong bg-surface hover:bg-bg',
+    variant === 'ghost' && 'text-ink hover:bg-bg',
+    variant === 'danger' && 'border border-danger bg-surface text-danger hover:bg-danger-subtle',
+    className,
+  );
+
 export function Button({
-  variant = 'secondary',
-  size = 'md',
+  variant,
+  size,
   className,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: ButtonVariant; size?: 'sm' | 'md' }) {
-  return (
-    <button
-      className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors', focusRing, 'disabled:cursor-not-allowed disabled:opacity-40',
-        size === 'md' ? 'h-10 px-[18px] text-sm' : 'h-8 px-3 text-xs',
-        // 검정(primary)은 화면당 하나
-        variant === 'primary' && 'bg-ink text-white hover:bg-ink/85',
-        variant === 'secondary' && 'border border-line-strong bg-surface hover:bg-bg',
-        variant === 'ghost' && 'text-ink hover:bg-bg',
-        variant === 'danger' && 'border border-danger bg-surface text-danger hover:bg-danger-subtle',
-        className,
-      )}
-      {...props}
-    />
-  );
+  return <button className={buttonClass(variant, size, className)} {...props} />;
 }
 
 export type Tone = 'neutral' | 'brand' | 'danger' | 'warning' | 'success' | 'staff' | 'open' | 'middle' | 'close';

@@ -30,4 +30,9 @@ public final class Minutes {
     public static String format(int minutes) {
         return String.format("%02d:%02d", minutes / 60, minutes % 60);
     }
+
+    /** 사람이 읽는 글: 자정을 넘긴 시각은 "26:00" 대신 "다음날 02:00" (자정 정각은 "24:00"). */
+    public static String formatForPeople(int minutes) {
+        return minutes > DAY ? "다음날 " + format(minutes - DAY) : format(minutes);
+    }
 }
