@@ -4,6 +4,7 @@ import { useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { blockKind } from '../../components/shiftDisplay';
 import { Avatar, Button, Card, cx } from '../../components/ui';
 import { breakRange, hoursOn, placeBreak, withTimes, workMin } from '../../lib/rules';
+import { rangeText } from '../../lib/shiftTime';
 import { dayIndex, DAY_LABELS, fromMin, hours, md, snap, toMin } from '../../lib/time';
 import { useEditor } from '../../store/editor';
 import type { Schedule, Shift, Staff, Store } from '../../types';
@@ -173,7 +174,7 @@ export default function DayView({ schedule, staff, store, problems, dates, date,
                         onPointerDown={(e) => begin(e, 'move', s)}
                         role="button"
                         tabIndex={0}
-                        aria-label={`${s.start}–${s.end} 근무 수정${bad ? `, 규칙 위반: ${bad.join(', ')}` : ''}`}
+                        aria-label={`${rangeText(s.start, s.end)} 근무 수정${bad ? `, 규칙 위반: ${bad.join(', ')}` : ''}`}
                         onKeyDown={(e) => {
                           if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
                             e.preventDefault();

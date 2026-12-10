@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { keys, useSchedules, useTemplates } from '../api/queries';
 import PageHeader from '../components/PageHeader';
-import { Button, Card, inputClass, QueryState } from '../components/ui';
+import { Button, buttonClass, Card, inputClass, QueryState } from '../components/ui';
 import { addMonths, monthLabel, monthOf, ymd } from '../lib/time';
 
 export default function Templates() {
@@ -54,9 +54,7 @@ export default function Templates() {
         {data.length === 0 && (
           <div className="p-8 text-center">
             <p className="text-sm text-muted">저장된 템플릿이 없습니다. 근무표 옆 패널의 '템플릿으로 저장'으로 한 주 패턴을 저장하면 다른 달에 그대로 적용할 수 있습니다.</p>
-            <Link to="/schedules" className="mt-4 inline-block">
-              <Button>근무표로 가기</Button>
-            </Link>
+            <Link to="/schedules" className={buttonClass('secondary', 'md', 'mt-4')}>근무표로 가기</Link>
           </div>
         )}
         <ul className="divide-y divide-line">

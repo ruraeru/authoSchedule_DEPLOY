@@ -1,5 +1,6 @@
 // 클라이언트 미리보기용 규칙 엔진 (PRD §7). 확정 전 최종 검증은 서버가 같은 규칙으로 다시 한다.
 import type { Issue, Part, Schedule, Shift, Staff, Store } from '../types';
+import { rangeText } from './shiftTime';
 import { dayIndex, dayLabel, fromMin, hours, isWeekendOrHoliday, snap, toMin, weeksOf } from './time';
 
 export const SLOT = 30;
@@ -251,7 +252,7 @@ export function validate(schedule: Schedule, staffList: Staff[], store: Store, d
       const ctx = { shiftId: s.id, date: s.date };
       if (s.tentative) add({ ruleId: 'T-01', severity: 'info', message: `${at} 근무 시간 미정`, ...ctx });
 
-      if (!canWork(st, store, s)) add({ ruleId: 'R-01', severity: 'error', message: `${at} ${s.start}–${s.end} ${isDayOff(st, s.date) ? '휴무 요청한 날' : '근무 가능 파트가 아님'}`, ...ctx });
+      if (!canWork(st, store, s)) add({ ruleId: 'R-01', severity: 'error', message: `${at} ${rangeText(s.start, s.end)} ${isDayOff(st, s.date) ? '휴무 요청한 날' : '근무 가능 파트가 아님'}`, ...ctx });
       if (mine.slice(i + 1).some((o) => o.date === s.date && overlaps(s, o)))
         add({ ruleId: 'R-02', severity: 'error', message: `${at} 근무 시간 중복`, ...ctx });
       if (leaveDates.has(s.date)) add({ ruleId: 'R-02', severity: 'error', message: `${at} 연차일에 근무 배치`, ...ctx });

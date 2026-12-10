@@ -4,7 +4,7 @@ import { api } from '../api';
 import { keys, useSchedules } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
-import { Badge, Button, Card, QueryState } from '../components/ui';
+import { Badge, Button, buttonClass, Card, QueryState } from '../components/ui';
 import { md, monthLabel, won } from '../lib/time';
 import type { Schedule } from '../types';
 
@@ -31,12 +31,8 @@ export default function Schedules() {
         sub="월 단위 근무표 목록"
         actions={
           <>
-            <Link to="/schedules/manual">
-              <Button>직접 만들기</Button>
-            </Link>
-            <Link to="/schedules/new">
-              <Button variant="primary">자동 생성</Button>
-            </Link>
+            <Link to="/schedules/manual" className={buttonClass()}>직접 만들기</Link>
+            <Link to="/schedules/new" className={buttonClass('primary')}>자동 생성</Link>
           </>
         }
       />
@@ -46,12 +42,8 @@ export default function Schedules() {
           <div className="p-8 text-center">
             <p className="text-sm text-muted">아직 근무표가 없습니다. 한 달 근무표를 만들어 두면 여기서 고치고 확정해 알바생에게 공유합니다.</p>
             <div className="mt-4 flex justify-center gap-2">
-              <Link to="/schedules/new">
-                <Button>자동 생성</Button>
-              </Link>
-              <Link to="/schedules/manual">
-                <Button>직접 만들기</Button>
-              </Link>
+              <Link to="/schedules/new" className={buttonClass()}>자동 생성</Link>
+              <Link to="/schedules/manual" className={buttonClass()}>직접 만들기</Link>
             </div>
           </div>
         )}

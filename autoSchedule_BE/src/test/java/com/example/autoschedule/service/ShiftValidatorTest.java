@@ -46,6 +46,7 @@ class ShiftValidatorTest {
                 work("a", 1, false, MON, 1320, 1560, 0), // 22:00~26:00
                 work("b", 1, false, MON.plusDays(1), 60, 300, 0))); // 01:00~05:00
         assertThat(v).extracting(ShiftValidator.Violation::blockIds).containsExactly(List.of("b"));
+        assertThat(v.get(0).message()).contains("22:00~다음날 02:00").doesNotContain("26:00");
         assertThat(ShiftValidator.collect(List.of(
                 work("a", 1, false, MON, 1320, 1560, 0),
                 work("b", 1, false, MON.plusDays(1), 120, 300, 0)))).isEmpty();

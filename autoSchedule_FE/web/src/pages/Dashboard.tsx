@@ -8,7 +8,8 @@ import CoverRequests from '../components/CoverRequests';
 import PageHeader from '../components/PageHeader';
 import StartGuide from '../components/StartGuide';
 import TodayStrip from '../components/TodayStrip';
-import { Avatar, Badge, Button, Card, cx, QueryState, StatStrip } from '../components/ui';
+import { rangeText } from '../lib/shiftTime';
+import { Avatar, Badge, buttonClass, Card, cx, QueryState, StatStrip } from '../components/ui';
 import { DAY_LABELS, datesBetween, dayLabel, hours, md, monthLabel, shortRange, toMin, weeksOf, won, ymd } from '../lib/time';
 import { useValidation } from '../lib/useValidation';
 
@@ -30,9 +31,7 @@ export default function Dashboard() {
   if (!schedules || !staff || !store) return <QueryState queries={[storeQ, staffQ, schedulesQ]} />;
 
   const newButton = (
-    <Link to="/schedules/new">
-      <Button variant="primary">자동 생성</Button>
-    </Link>
+    <Link to="/schedules/new" className={buttonClass('primary')}>자동 생성</Link>
   );
 
   const guide = <StartGuide staff={staffQ.data ?? []} schedules={schedules} />;
@@ -84,9 +83,7 @@ export default function Dashboard() {
         }
         actions={
           <>
-            <Link to={`/schedules/${current.id}`}>
-              <Button>근무표 열기</Button>
-            </Link>
+            <Link to={`/schedules/${current.id}`} className={buttonClass()}>근무표 열기</Link>
             {newButton}
           </>
         }
@@ -108,11 +105,7 @@ export default function Dashboard() {
               {nowMin !== undefined && ` · 지금 ${working.length ? `${working.join('·')} 근무 중` : '근무자 없음'}`}
             </p>
           </div>
-          <Link to={`/schedules/${current.id}?view=day&date=${day}`}>
-            <Button variant="ghost" size="sm">
-              일간 보기
-            </Button>
-          </Link>
+          <Link to={`/schedules/${current.id}?view=day&date=${day}`} className={buttonClass('ghost', 'sm')}>일간 보기</Link>
         </div>
         <TodayStrip shifts={dayShifts} staff={staff} store={store} now={nowMin} />
         {attendance.length > 0 && (
@@ -124,7 +117,7 @@ export default function Dashboard() {
                   <span className="min-w-0 truncate">
                     <b className="font-medium">{r.staffName}</b>{' '}
                     <span className="tabular-nums text-muted">
-                      {r.start}–{r.end}
+                      {rangeText(r.start, r.end)}
                     </span>
                   </span>
                   {attendanceWarn(r) ? <Badge tone="danger">{attendanceLabel(r)}</Badge> : <span className="shrink-0 tabular-nums text-muted">{attendanceLabel(r)}</span>}

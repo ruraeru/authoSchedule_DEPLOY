@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import type { Schedule, Staff } from '../types';
 import Icon from './Icon';
-import { Button, Card, cx } from './ui';
+import { buttonClass, Card, cx } from './ui';
 
 /** 대시보드 첫 사용 안내. 네 단계가 모두 끝나면 아무것도 그리지 않는다. staff는 퇴사자를 포함해도 된다 */
 export default function StartGuide({ staff, schedules }: { staff: Staff[]; schedules: Schedule[] }) {
@@ -48,9 +48,7 @@ export default function StartGuide({ staff, schedules }: { staff: Staff[]; sched
               {i === next && <p className="text-xs text-muted">{s.hint}</p>}
             </div>
             {i === next ? (
-              <Link to={s.to}>
-                <Button size="sm">하러 가기</Button>
-              </Link>
+              <Link to={s.to} className={buttonClass('secondary', 'sm')}>하러 가기</Link>
             ) : (
               !s.done && (
                 <Link to={s.to} className="text-xs text-muted hover:underline">

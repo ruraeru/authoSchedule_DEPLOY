@@ -5,6 +5,7 @@ import { useAttendance } from '../../api/queries';
 import { Badge, Button, cx, inputBase, Modal } from '../../components/ui';
 import { ATTENDANCE_TOTAL_COLUMNS, attendanceCsv, attendanceFileName, attendanceTotalCells, attendanceWarn, workedLabel } from '../../lib/attendance';
 import { downloadCsv } from '../../lib/csv';
+import { rangeText } from '../../lib/shiftTime';
 import { dayLabel } from '../../lib/time';
 import type { AttendanceRow } from '../../types';
 
@@ -17,13 +18,13 @@ function Line({ row, busy, onSave, onClear }: { row: AttendanceRow; busy: boolea
   const changed = clockIn !== (row.clockIn ?? '') || clockOut !== (row.clockOut ?? '');
   const who = `${row.staffName} ${dayLabel(row.date)}`;
   // 하루에 근무가 둘이면 이름·날짜가 같으므로 계획 시각으로 구분한다
-  const shift = `${who} ${row.start}–${row.end} 근무`;
+  const shift = `${who} ${rangeText(row.start, row.end)} 근무`;
   return (
     <tr>
       <td className="px-3 py-2 tabular-nums">{dayLabel(row.date)}</td>
       <td className="px-3 py-2 font-medium">{row.staffName}</td>
       <td className="px-3 py-2 tabular-nums text-muted">
-        {row.start}–{row.end}
+        {rangeText(row.start, row.end)}
       </td>
       <td className="px-3 py-1.5">
         <input type="time" aria-label={`${shift} 출근 시각`} className={timeInput} value={clockIn} onChange={(e) => setClockIn(e.target.value)} />
