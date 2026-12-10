@@ -11,7 +11,10 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
 
     Optional<PasswordResetToken> findByTokenHash(String tokenHash);
 
-    void deleteByUserId(Long userId);
+    /** 한 번의 DELETE 문이다(EmailVerificationTokenRepository 와 같은 이유): 같은 링크를 동시에 두 번 눌러도 500 이 아니다. */
+    @Modifying
+    @Query("delete from PasswordResetToken t where t.userId = :userId")
+    void deleteByUserId(@org.springframework.data.repository.query.Param("userId") Long userId);
 
     @Modifying
     @Query("delete from PasswordResetToken t where t.expiresAt < :now")

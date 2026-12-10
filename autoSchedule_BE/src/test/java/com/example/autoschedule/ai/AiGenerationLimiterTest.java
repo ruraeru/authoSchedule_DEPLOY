@@ -83,6 +83,29 @@ class AiGenerationLimiterTest {
     }
 
     @Test
+    void manyStoresAtOnceNeverPassTheDailyCap() throws Exception {
+        AiGenerationLimiter l = new AiGenerationLimiter(8, 3);
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger ran = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.List<Thread> threads = new java.util.ArrayList<>();
+        for (long store = 1; store <= 8; store++) {
+            long s = store;
+            Thread t = new Thread(() -> {
+                try {
+                    go.await();
+                    l.run(9L, s, ran::incrementAndGet);
+                } catch (Exception ignored) {
+                }
+            });
+            threads.add(t);
+            t.start();
+        }
+        go.countDown();
+        for (Thread t : threads) t.join();
+        assertThat(ran.get()).isEqualTo(3);
+    }
+
+    @Test
     void twoStoresOfOneOwnerMayGenerateAtOnce() {
         AiGenerationLimiter l = new AiGenerationLimiter(2, 20);
         HttpStatus[] inner = new HttpStatus[1];
