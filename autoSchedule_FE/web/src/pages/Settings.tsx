@@ -1,7 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../api';
-import { defaultStore } from '../api/defaults';
 import { keys, useStaff, useStore } from '../api/queries';
 import PageHeader from '../components/PageHeader';
 import { Button, Card, QueryState } from '../components/ui';
@@ -18,6 +17,8 @@ export default function Settings() {
   const [form, setForm] = useState<Store | null>(null);
   useEffect(() => setForm(store ?? null), [store]);
 
+  // 연달아 두 번 눌러도 한 번만 보낸다: 버튼의 disabled는 다시 그려진 뒤에야 걸린다
+  const sending = useRef(false);
   const save = useMutation({
     mutationFn: (s: Store) => api.updateStore(s),
     onSuccess: (s) => {
@@ -32,7 +33,7 @@ export default function Settings() {
 
   if (!store || !form) return <QueryState queries={[storeQ]} />;
   const set = (p: Partial<Store>) => setForm({ ...form, ...p });
-  const error = storeError(form);
+  const error = form.name.trim() ? storeError(form) : '매장 이름을 입력하세요.';
   const dirty = JSON.stringify(form) !== JSON.stringify(store);
 
   return (
@@ -47,12 +48,11 @@ export default function Settings() {
             </Button>
             <Button
               variant="primary"
-              onClick={() =>
-                save.mutate({
-                  ...form,
-                  name: form.name.trim() || defaultStore.name,
-                })
-              }
+              onClick={() => {
+                if (error || sending.current) return;
+                sending.current = true;
+                save.mutate({ ...form, name: form.name.trim() }, { onSettled: () => (sending.current = false) });
+              }}
               disabled={!dirty || !!error || save.isPending}
             >
               {save.isPending ? '저장 중…' : '저장'}

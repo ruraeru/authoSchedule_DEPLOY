@@ -1,6 +1,6 @@
 // 소개 페이지: 로그인하지 않고 첫 주소로 들어온 사람이 본다
 import { Link, Navigate } from 'react-router-dom';
-import { Button, Card } from '../components/ui';
+import { Card } from '../components/ui';
 import { useAuth } from '../store/auth';
 import { PublicShell } from './Legal';
 
@@ -24,10 +24,14 @@ export default function Landing() {
         </h1>
         <p className="mt-4 max-w-xl text-muted">카페·식당·편의점 사장님을 위한 근무표 도구입니다. 가능 시간을 모으고, 한 달 표를 짜고, 인건비를 확인하는 일을 한 곳에서 합니다.</p>
         <div className="mt-7 flex flex-wrap items-center gap-3">
-          <Link to="/signup">
-            <Button variant="primary">무료로 시작하기</Button>
+          {/* 링크 하나가 버튼 모양이다(ui.tsx Button 의 primary 와 같은 클래스). a 안에 button 을 넣지 않는다 */}
+          <Link
+            to="/signup"
+            className="inline-flex h-10 items-center justify-center rounded-full bg-ink px-[18px] text-sm font-medium whitespace-nowrap text-white transition-colors hover:bg-ink/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          >
+            무료로 시작하기
           </Link>
-          <Link to="/login" className="text-sm underline underline-offset-2">
+          <Link to="/login" className="py-0.5 text-sm underline underline-offset-2">
             이미 계정이 있어요
           </Link>
         </div>

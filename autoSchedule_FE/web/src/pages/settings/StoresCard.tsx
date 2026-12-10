@@ -1,8 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../api';
 import { useStores } from '../../api/queries';
 import { Button, Card, Field, inputClass } from '../../components/ui';
+import { storeLabels } from '../../lib/stores';
 import { switchStore } from '../../store/currentStore';
 import type { Store } from '../../types';
 
@@ -15,9 +16,12 @@ export default function StoresCard({ store, dirty }: { store: Store; dirty: bool
   const [removing, setRemoving] = useState(false);
   const [password, setPassword] = useState('');
   // 새 매장은 기본 설정으로 만들어지므로 가입 때와 같은 마법사에서 영업시간·파트를 정한다
-  const add = useMutation({ mutationFn: () => api.addStore(name.trim()), onSuccess: (s) => switchStore(s.id, '/onboarding') });
+  // 연달아 두 번 눌러도 한 번만 보낸다: 버튼의 disabled는 다시 그려진 뒤에야 걸린다
+  const sending = useRef(false);
+  const add = useMutation({ mutationFn: () => api.addStore(name.trim()), onError: () => (sending.current = false), onSuccess: (s) => switchStore(s.id, '/onboarding') });
   const remove = useMutation({ mutationFn: () => api.deleteStore(store.id, password), onSuccess: () => switchStore(null) });
-  const label = [store.name, store.branch].filter(Boolean).join(' ');
+  // 전환 메뉴와 같은 이름(같은 이름이 둘이면 " (2)")
+  const label = (stores && storeLabels(stores)[stores.findIndex((s) => s.id === store.id)]) || [store.name, store.branch].filter(Boolean).join(' · ');
   const full = (stores?.length ?? 0) >= MAX_STORES;
   const only = (stores?.length ?? 1) <= 1;
 
@@ -30,7 +34,11 @@ export default function StoresCard({ store, dirty }: { store: Store; dirty: bool
           onSubmit={(e) => {
             e.preventDefault();
             // 추가하면 화면이 다시 떠서 위 설정의 저장 안 한 변경이 사라진다
-            if (name.trim() && !full && (!dirty || window.confirm('저장하지 않은 매장 설정이 있습니다. 매장을 추가하면 그 변경은 사라집니다. 계속할까요?'))) add.mutate();
+            if (sending.current) return;
+            if (name.trim() && !full && (!dirty || window.confirm('저장하지 않은 매장 설정이 있습니다. 매장을 추가하면 그 변경은 사라집니다. 계속할까요?'))) {
+              sending.current = true;
+              add.mutate();
+            }
           }}
         >
           <h3 className="font-medium">매장 추가</h3>
@@ -59,7 +67,7 @@ export default function StoresCard({ store, dirty }: { store: Store; dirty: bool
                 className="space-y-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (password && window.confirm(`정말 ${label} 매장을 삭제할까요? 되돌릴 수 없습니다.`)) remove.mutate();
+                  if (password && !remove.isPending && window.confirm(`정말 ${label} 매장을 삭제할까요? 되돌릴 수 없습니다.`)) remove.mutate();
                 }}
               >
                 <Field label="비밀번호 확인">

@@ -131,14 +131,15 @@ export default function ScheduleEditor() {
   // 확정본을 고쳐 저장한 직후에만: 근무가 바뀐 사람 수
   const changedWorkers = (!dirty && save.data?.server.changedWorkers) || 0;
   const saveTemplate = useMutation({
-    mutationFn: async () => {
-      const name = window.prompt('템플릿 이름', `${monthLabel(draft!.periodStart)} 기본`);
+    mutationFn: async ({ weekStart, label }: { weekStart: string; label: string }) => {
+      const name = window.prompt(`템플릿 이름 (${label}의 요일별 근무를 저장합니다)`, `${monthLabel(draft!.periodStart)} 기본`)?.trim();
       if (!name) return null;
       if (useEditor.getState().dirty) await save.mutateAsync();
-      return api.saveTemplate(name, id);
+      return { name: (await api.saveTemplate(name, id, weekStart)).name, label };
     },
     onSuccess: (t) => t && qc.invalidateQueries({ queryKey: keys.templates }),
   });
+  useEffect(() => saveTemplate.reset(), [id]); // eslint-disable-line react-hooks/exhaustive-deps
   const regenerate = useMutation({
     mutationFn: () => api.generateSchedule({ periodStart: draft!.periodStart, weeklyHolidayPay: draft!.policy.weeklyHolidayPay, priority: draft!.policy.priority, engine: draft!.engine ?? 'RULE' }),
     onSuccess: (s) => {
@@ -192,6 +193,11 @@ export default function ScheduleEditor() {
   const fullCount = staff.filter((s) => s.employmentType === 'FULL_TIME').length;
 
   const weekLabel = `${wi + 1}주차 ${md(dates[0])}–${md(dates[dates.length - 1])}`;
+  // 템플릿은 보고 있는 주를 저장한다. 한 달 보기이거나 7일이 다 이 달이 아닌 주(서버가 받지 않는다)면 첫 온전한 주
+  const ti = view !== 'month' && dates.length === 7 ? wi : weeks.findIndex((w) => w.every(Boolean));
+  const templateWeek = { weekStart: weeks[ti][0]!, label: `${ti === wi ? '' : '첫 온전한 주인 '}${ti + 1}주차 ${md(weeks[ti][0]!)}–${md(weeks[ti][6]!)}` };
+  // 다시 생성하면 같은 달의 작성 중 근무표(이 근무표일 수도 있다)가 새 근무표로 바뀐다. 확정된 건 남는다
+  const replaced = draft.status !== 'CONFIRMED' ? draft : all?.find((s) => s.periodStart === draft.periodStart && s.status !== 'CONFIRMED');
   const exportPng = () => {
     setExportError(null);
     setExportName(`근무표_${draft.periodStart.slice(0, 7)}${view === 'month' ? '' : `_${wi + 1}주차`}.png`);
@@ -206,8 +212,9 @@ export default function ScheduleEditor() {
       <PartView schedule={draft} staff={staff} store={store} problems={problems} dates={week} short={shortDates} onOpen={setDialog} />
     );
   const errors = [save.error, confirm.error, saveTemplate.error, remove.error, regenerate.error].filter((e): e is Error => !!e);
-  // 다른 기기·탭에서 먼저 저장해 버전이 어긋난 경우(409): 최신본을 불러올 수 있게 한다
-  const conflict = [save.error, confirm.error].some((e) => e instanceof ApiError && e.status === 409);
+  // 다른 기기·탭에서 먼저 저장해 버전이 어긋난 경우에만 최신본을 불러올 수 있게 한다.
+  // 근무 겹침 같은 검증 오류도 409라 문장으로 가른다(백엔드 `ApiExceptionHandler.STALE_SCHEDULE`과 앞부분이 같아야 한다)
+  const conflict = [save.error, confirm.error].some((e) => e instanceof ApiError && e.status === 409 && e.message.startsWith('다른 곳에서 수정된 근무표'));
   const reloadLatest = async () => {
     const { data } = await refetch();
     if (data) load(data);
@@ -346,7 +353,7 @@ export default function ScheduleEditor() {
                   <Button size="sm" className="flex-1" onClick={exportPng} disabled={!!exportName} title={view === 'month' ? '한 달 근무표를 이미지로 저장합니다' : `${weekLabel} 근무표를 이미지로 저장합니다`}>
                     {exportName ? '저장 중…' : '이미지 저장'}
                   </Button>
-                  <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate()} disabled={saveTemplate.isPending}>
+                  <Button size="sm" className="flex-1" onClick={() => saveTemplate.mutate(templateWeek)} disabled={saveTemplate.isPending} title={`${templateWeek.label}의 요일별 근무를 템플릿으로 저장합니다`}>
                     템플릿으로 저장
                   </Button>
                 </div>
@@ -355,7 +362,13 @@ export default function ScheduleEditor() {
                     size="sm"
                     disabled={regenerate.isPending}
                     onClick={() =>
-                      window.confirm(`같은 기간·정책으로 새 초안 근무표를 만듭니다. 지금 근무표는 저장된 내용 그대로 남지만, 저장하지 않은 변경 사항은 사라집니다.${draft.engine === 'AI' ? ' 1~3분 걸립니다.' : ''} 진행할까요?`) && regenerate.mutate()
+                      window.confirm(
+                        `같은 기간·정책으로 새 초안 근무표를 만듭니다. ${
+                          replaced === draft
+                            ? `지금 보고 있는 작성 중 근무표(근무 ${draft.shifts.length}건)는 지워지고 새 근무표로 바뀝니다.`
+                            : `지금 근무표는 저장된 내용 그대로 남지만, 저장하지 않은 변경 사항은 사라집니다.${replaced ? ` ${monthLabel(draft.periodStart)}의 다른 작성 중 근무표(근무 ${replaced.shifts.length}건)는 지워집니다.` : ''}`
+                        }${draft.engine === 'AI' ? ' 1~3분 걸립니다.' : ''} 진행할까요?`,
+                      ) && regenerate.mutate()
                     }
                   >
                     {regenerate.isPending ? '생성 중…' : '다시 생성'}
@@ -411,6 +424,11 @@ export default function ScheduleEditor() {
         >
           <p className="text-sm">저장하지 않은 변경 사항이 사라집니다. 이동할까요?</p>
         </Modal>
+      )}
+      {saveTemplate.data && (
+        <p role="status" className="mt-3 rounded-control bg-success-subtle px-4 py-3 text-sm text-success">
+          '{saveTemplate.data.name}' 템플릿을 저장했습니다. ({saveTemplate.data.label}) <Link to="/templates" className="underline underline-offset-2">템플릿 보기</Link>
+        </p>
       )}
       {(errors.length > 0 || exportError) && (
         <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 text-sm text-danger">

@@ -560,9 +560,19 @@ class AttendanceServiceTest {
         ObjectProvider<org.springframework.mail.javamail.JavaMailSender> mail = mock(ObjectProvider.class);
         AccountService account = new AccountService(users, mock(RefreshTokenRepository.class), mock(PasswordResetTokenRepository.class),
                 mock(EmailVerificationTokenRepository.class), stores, schedules, mock(TemplateRepository.class), workers,
-                mock(CoverRequestRepository.class), records, encoder, new LoginThrottle(), mail, "", "", "", "https://example.test");
+                mock(CoverRequestRepository.class), records, encoder, new LoginThrottle(), new com.example.autoschedule.auth.jwt.JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800), mail, "", "", "", "https://example.test");
         when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(List.of(store));
         account.delete(1L, "password");
         verify(records).deleteByStoreId(7L);
+    }
+
+    @Test
+    void clockedOutIsTrueOnlyOnceTheShiftHasAClockOut() {
+        assertThat(at(9, 0).clockedOut(s1)).isFalse();
+        at(9, 0).clockIn(a, "s1");
+        assertThat(at(10, 0).clockedOut(s1)).isFalse();
+        at(13, 0).clockOut(a, "s1");
+        assertThat(at(13, 5).clockedOut(s1)).isTrue();
+        assertThat(at(13, 5).clockedOut(late)).isFalse();
     }
 }

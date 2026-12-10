@@ -74,13 +74,13 @@ public class WorkerPortalService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "PIN이 맞지 않습니다.");
         }
         throttle.reset(key);
-        return new WorkerPortalDto.Session(jwtProvider.createWorkerToken(worker.getId(), mark(worker)),
+        return new WorkerPortalDto.Session(jwtProvider.createWorkerToken(worker.getId(), mark(worker), codeMark(store.getShareCode())),
                 worker.getId(), worker.getName());
     }
 
     public WorkerPortalDto.Me me(String code, String token) {
         Worker worker = worker(code, token);
-        return new WorkerPortalDto.Me(worker.getStore().getName(), staffService.view(worker),
+        return new WorkerPortalDto.Me(worker.getStore().getName(), WorkerPortalDto.MyStaff.from(staffService.view(worker)),
                 storeService.partItems(worker.getStore()));
     }
 
@@ -88,7 +88,7 @@ public class WorkerPortalService {
     public WorkerPortalDto.Me submit(String code, String token, WorkerPortalDto.AvailabilityRequest request) {
         Worker worker = worker(code, token);
         return new WorkerPortalDto.Me(worker.getStore().getName(),
-                staffService.submitAvailability(worker, request.month(), request.availableParts(), request.daysOff()),
+                WorkerPortalDto.MyStaff.from(staffService.submitAvailability(worker, request.month(), request.availableParts(), request.daysOff())),
                 storeService.partItems(worker.getStore()));
     }
 
@@ -96,7 +96,7 @@ public class WorkerPortalService {
     @Transactional
     public WorkerPortalDto.Me removeMonth(String code, String token, String month) {
         Worker worker = worker(code, token);
-        return new WorkerPortalDto.Me(worker.getStore().getName(), staffService.removeMonth(worker, month),
+        return new WorkerPortalDto.Me(worker.getStore().getName(), WorkerPortalDto.MyStaff.from(staffService.removeMonth(worker, month)),
                 storeService.partItems(worker.getStore()));
     }
 
@@ -149,10 +149,11 @@ public class WorkerPortalService {
                 .orElseThrow(() -> ApiException.notFound("링크가 올바르지 않습니다. 사장님께 새 링크를 받아 주세요."));
     }
 
-    /** 토큰의 구성원이 이 링크의 매장 소속이고 PIN 이 그대로일 때만 통과한다. */
+    /** 토큰의 구성원이 이 링크의 매장 소속이고, 토큰을 받은 뒤로 PIN 과 링크 코드가 그대로일 때만 통과한다. */
     private Worker worker(String code, String token) {
         Store store = store(code);
         return jwtProvider.parseWorker(token == null ? "" : token)
+                .filter(c -> codeMark(store.getShareCode()).equals(c.codeMark())) // 저장된 코드로 비교: 주소의 대소문자가 달라도 같다
                 .flatMap(c -> workerRepository.findByIdAndStoreId(c.workerId(), store.getId())
                         .filter(w -> w.getRetiredAt() == null && w.getPinHash() != null && mark(w).equals(c.pinMark())))
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "다시 들어와 주세요."));
@@ -161,6 +162,11 @@ public class WorkerPortalService {
     private List<WorkerPortalDto.Name> names(Store store) {
         return workerRepository.findByStoreIdAndRetiredAtIsNullOrderById(store.getId()).stream()
                 .map(w -> new WorkerPortalDto.Name(w.getId(), w.getName(), w.getPinHash() != null)).toList();
+    }
+
+    /** 링크 코드의 짧은 지문. 코드 자체는 토큰에 싣지 않는다. */
+    private static String codeMark(String code) {
+        return Integer.toHexString(code.hashCode());
     }
 
     private static String mark(Worker worker) {

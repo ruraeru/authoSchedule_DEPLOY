@@ -1,6 +1,7 @@
 package com.example.autoschedule.auth;
 
 import com.example.autoschedule.auth.LoginThrottle.Kind;
+import com.example.autoschedule.auth.jwt.JwtProvider;
 import com.example.autoschedule.dto.UserDto;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.User;
@@ -21,6 +22,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -56,6 +59,7 @@ public class AccountService {
     private final AttendanceRepository attendanceRepository;
     private final PasswordEncoder passwordEncoder;
     private final LoginThrottle throttle;
+    private final JwtProvider jwtProvider;
     private final ObjectProvider<JavaMailSender> mailSender;
     private final String mailHost;
     private final String mailFrom;
@@ -67,7 +71,7 @@ public class AccountService {
                           ScheduleRepository scheduleRepository, TemplateRepository templateRepository,
                           WorkerRepository workerRepository, CoverRequestRepository coverRequestRepository,
                           AttendanceRepository attendanceRepository,
-                          PasswordEncoder passwordEncoder, LoginThrottle throttle,
+                          PasswordEncoder passwordEncoder, LoginThrottle throttle, JwtProvider jwtProvider,
                           ObjectProvider<JavaMailSender> mailSender,
                           @Value("${spring.mail.host:}") String mailHost,
                           @Value("${app.mail.from:}") String mailFrom,
@@ -85,18 +89,19 @@ public class AccountService {
         this.attendanceRepository = attendanceRepository;
         this.passwordEncoder = passwordEncoder;
         this.throttle = throttle;
+        this.jwtProvider = jwtProvider;
         this.mailSender = mailSender;
         this.mailHost = mailHost;
         this.mailFrom = mailFrom.isBlank() ? mailUser : mailFrom;
         this.publicUrl = publicUrl;
     }
 
-    /** 바꾸면 모든 기기에서 로그아웃된다(지금 기기는 화면이 다시 로그인시킨다). */
+    /** 바꾸면 모든 기기에서 바로 로그아웃된다(지금 기기는 화면이 다시 로그인시킨다). */
     @Transactional
     public void changePassword(Long userId, String current, String next) {
         User user = verified(userId, current);
         user.setPasswordHash(passwordEncoder.encode(next));
-        refreshTokenRepository.deleteByUserId(userId);
+        endSessions(userId);
     }
 
     /** 탈퇴: 모든 매장과 그 구성원, 근무표, 템플릿까지 지운다. 되돌릴 수 없다. */
@@ -105,7 +110,7 @@ public class AccountService {
         userRepository.findWithLockById(userId); // 매장 추가·삭제와 같은 순서(사용자 행 먼저)로 잠근다
         User user = verified(userId, password);
         storeRepository.findByUserIdOrderByIdAsc(userId).forEach(this::purge);
-        refreshTokenRepository.deleteByUserId(userId);
+        endSessions(userId);
         resetTokenRepository.deleteByUserId(userId);
         verifyTokenRepository.deleteByUserId(userId);
         userRepository.delete(user);
@@ -170,7 +175,7 @@ public class AccountService {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         markVerified(user); // 재설정 메일을 받았으니 그 주소의 주인이다
         resetTokenRepository.deleteByUserId(user.getId());
-        refreshTokenRepository.deleteByUserId(user.getId());
+        endSessions(user.getId());
         throttle.reset(user.getEmail()); // 잠긴 계정도 재설정하면 바로 로그인할 수 있다
     }
 
@@ -230,6 +235,22 @@ public class AccountService {
     public void purgeExpiredResetTokens() {
         resetTokenRepository.deleteExpired(Instant.now());
         verifyTokenRepository.deleteExpired(Instant.now());
+    }
+
+    /** 모든 기기에서 로그아웃: 리프레시 토큰을 지우고, 이미 발급된 액세스 토큰도 바로 받지 않게 한다. */
+    private void endSessions(Long userId) {
+        refreshTokenRepository.deleteByUserId(userId);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            jwtProvider.revokeAccessTokens(userId);
+            return;
+        }
+        // 커밋 뒤에 끊는다: 먼저 끊으면 커밋 전까지 아직 살아 있는 리프레시 토큰으로 새 액세스 토큰을 받을 수 있다
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                jwtProvider.revokeAccessTokens(userId);
+            }
+        });
     }
 
     private void markVerified(User user) {

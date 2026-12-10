@@ -14,7 +14,8 @@ export interface PortalSession {
 }
 export interface PortalMe {
   storeName: string;
-  staff: Staff;
+  /** 서버는 이 화면이 읽는 칸만 준다(시급·전화번호 등은 오지 않는다) */
+  staff: Pick<Staff, 'id' | 'name' | 'employmentType' | 'availableParts' | 'monthParts' | 'daysOff' | 'availabilitySubmittedAt'>;
   parts: Part[];
 }
 export interface PortalSchedules {
@@ -57,6 +58,8 @@ export interface PortalChange {
 }
 
 const key = (code: string) => `worker:${code}`;
+/** 토큰이 거절돼 저장된 세션을 지웠을 때 window 에 내는 이벤트 이름 */
+export const EXPIRED = 'worker-expired';
 
 export const session = {
   get(code: string): PortalSession | null {
@@ -77,7 +80,14 @@ async function call<T>(code: string, method: string, path: string, body?: unknow
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw await failure(res);
+  if (!res.ok) {
+    // PIN 초기화·링크 교체로 토큰이 끊겼다. 그 사이 다시 로그인했으면(토큰이 다르면) 건드리지 않는다
+    if (res.status === 401 && token && session.get(code)?.token === token) {
+      session.clear(code);
+      window.dispatchEvent(new Event(EXPIRED));
+    }
+    throw await failure(res);
+  }
   return res.status === 204 ? (undefined as T) : res.json();
 }
 

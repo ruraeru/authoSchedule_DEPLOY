@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAllStaff, useAttendanceToday, useCoverRequests, useSchedules, useStore } from '../api/queries';
 import { attendanceLabel, attendanceWarn } from '../lib/attendance';
 import { staffFor } from '../lib/rules';
+import { currentSchedule } from '../lib/currentSchedule';
 import CoverRequests from '../components/CoverRequests';
 import PageHeader from '../components/PageHeader';
 import StartGuide from '../components/StartGuide';
@@ -22,7 +23,7 @@ export default function Dashboard() {
   // 출퇴근 기록도 마찬가지. 확정된 이번 달 근무표의 오늘 근무만 온다
   const attendance = useAttendanceToday().data ?? [];
   const [store, schedules] = [storeQ.data, schedulesQ.data];
-  const current = schedules?.[0];
+  const current = schedules && currentSchedule(schedules, ymd(new Date()));
   const staff = useMemo(() => staffQ.data && staffFor(staffQ.data, current), [staffQ.data, current]);
   const v = useValidation(current, staff, store);
 

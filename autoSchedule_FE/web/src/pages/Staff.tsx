@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api';
 import { keys, useAllStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
@@ -139,7 +139,10 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
     qc.invalidateQueries({ queryKey: keys.store });
     onClose();
   };
+  // 연달아 두 번 눌러도 한 번만 보낸다: 버튼의 disabled는 다시 그려진 뒤에야 걸린다
+  const sending = useRef(false);
   const save = useMutation({
+    onError: () => (sending.current = false),
     // 달 표를 안 고쳤으면 보내지 않는다: 폼을 연 사이 알바생이 낸 달 표를 옛 값으로 덮지 않게
     mutationFn: () => api.saveStaff(s.monthParts === initial.monthParts ? { ...s, monthParts: undefined } : s),
     onSuccess: done,
@@ -375,7 +378,13 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
             {initial.retiredAt ? '퇴사 취소' : '퇴사 처리'}
           </Button>
         )}
-        <Button variant="primary" className="ml-auto" disabled={!s.name.trim() || badHours || save.isPending} onClick={() => save.mutate()}>
+        <Button variant="primary" className="ml-auto" disabled={!s.name.trim() || badHours || save.isPending}
+          onClick={() => {
+            if (sending.current) return;
+            sending.current = true;
+            save.mutate();
+          }}
+        >
           저장
         </Button>
       </div>

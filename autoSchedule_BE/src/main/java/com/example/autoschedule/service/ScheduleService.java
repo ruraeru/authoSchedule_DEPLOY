@@ -239,10 +239,12 @@ public class ScheduleService {
                 + "(" + d.getDayOfWeek().getDisplayName(TextStyle.SHORT, Locale.KOREAN) + ") " + slot(s);
     }
 
-    /** "오픈 08:00–12:00" (직원 근무는 시각만) */
-    private static String slot(Shift s) {
+    /** "오픈 08:00–12:00" (직원 근무는 시각만). 사람이 읽는 글이라 자정을 넘긴 종료는 "26:00" 대신 "다음날 02:00" 으로 쓴다(자정 정각은 "24:00"). */
+    static String slot(Shift s) {
+        String end = TimeText.formatEnd(s.getStartTime(), s.getEndTime());
         return (s.getPart() == null ? "" : s.getPart().getName() + " ")
-                + TimeText.format(s.getStartTime()) + "–" + TimeText.formatEnd(s.getStartTime(), s.getEndTime());
+                + TimeText.format(s.getStartTime()) + "–"
+                + (end.compareTo("24:00") > 0 ? "다음날 " + TimeText.format(s.getEndTime()) : end);
     }
 
     // ---------------------------------------------------------------- 대타: 확정본의 근무 하나를 다른 사람에게 넘기기

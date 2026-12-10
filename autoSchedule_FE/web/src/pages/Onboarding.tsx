@@ -42,7 +42,7 @@ export default function Onboarding() {
   const last = step === STEPS.length - 1;
 
   return (
-    <div className="min-h-screen bg-bg px-4 py-10">
+    <main className="min-h-screen bg-bg px-4 py-10">
       <div className="mx-auto w-full max-w-3xl">
         <div className="mb-6 flex items-center gap-2.5">
           <Mark size={36} />
@@ -80,7 +80,7 @@ export default function Onboarding() {
           </p>
         )}
         <div className="mt-5 flex items-center gap-2">
-          <Link to="/" className="mr-auto text-sm text-muted underline underline-offset-2 hover:text-ink">
+          <Link to="/" className="mr-auto py-0.5 text-sm text-muted underline underline-offset-2 hover:text-ink">
             나중에 설정
           </Link>
           {step > 0 && <Button onClick={() => setStep(step - 1)}>이전</Button>}
@@ -93,6 +93,6 @@ export default function Onboarding() {
           </Button>
         </div>
       </div>
-    </div>
+    </main>
   );
 }

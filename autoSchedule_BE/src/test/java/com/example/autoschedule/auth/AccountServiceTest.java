@@ -34,9 +34,10 @@ class AccountServiceTest {
     final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     @SuppressWarnings("unchecked")
     final ObjectProvider<JavaMailSender> mail = mock(ObjectProvider.class);
+    final com.example.autoschedule.auth.jwt.JwtProvider jwt = new com.example.autoschedule.auth.jwt.JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800);
     final AccountService service = new AccountService(users, refreshTokens, resetTokens, mock(EmailVerificationTokenRepository.class), stores,
             schedules, templates, workers, coverRequests, attendance, encoder,
-            new LoginThrottle(), mail, "", "", "", "https://example.test");
+            new LoginThrottle(), jwt, mail, "", "", "", "https://example.test");
     final User user = new User();
 
     @BeforeEach
@@ -197,5 +198,33 @@ class AccountServiceTest {
         assertThat(status(catchThrowable(() -> service.deleteStore(1L, 9L, "old-password")))).isEqualTo(HttpStatus.NOT_FOUND);
         verify(stores, never()).delete(any(com.example.autoschedule.entity.Store.class));
         verify(attendance, never()).deleteByStoreId(any());
+    }
+
+    @Test
+    void changingThePasswordEndsAccessTokensAlreadyIssuedButNotTheNextLogin() {
+        String other = jwt.createAccessToken(1L);
+        String someoneElse = jwt.createAccessToken(2L);
+
+        service.changePassword(1L, "old-password", "new-password");
+
+        assertThat(jwt.parseUserId(other)).isEmpty();
+        assertThat(jwt.parseUserId(someoneElse)).contains(2L);
+        // 같은 초(같은 ms)에 다시 로그인해도 새 토큰은 통한다
+        assertThat(jwt.parseUserId(jwt.createAccessToken(1L))).contains(1L);
+    }
+
+    @Test
+    void finishingAResetAndDeletingTheAccountEndAccessTokensToo() {
+        String before = jwt.createAccessToken(1L);
+        when(resetTokens.findByTokenHash(any())).thenReturn(
+                Optional.of(new PasswordResetToken(1L, "h", Instant.now().plusSeconds(60))));
+        service.confirmReset("t", "new-password");
+        assertThat(jwt.parseUserId(before)).isEmpty();
+
+        String afterReset = jwt.createAccessToken(1L);
+        assertThat(jwt.parseUserId(afterReset)).contains(1L);
+        when(stores.findByUserIdOrderByIdAsc(1L)).thenReturn(java.util.List.of());
+        service.delete(1L, "new-password");
+        assertThat(jwt.parseUserId(afterReset)).isEmpty();
     }
 }

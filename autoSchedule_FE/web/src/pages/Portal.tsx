@@ -1,42 +1,102 @@
 // 알바생 화면: 가입 없이 매장 링크 → 이름 → PIN. 휴대폰 한 손 사용을 기준으로 한 세로 한 줄 구성
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError } from '../api/errors';
-import { portal, session, type PortalChange, type PortalCover, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
+import { EXPIRED, portal, session, type PortalChange, type PortalCover, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
 import Icon from '../components/Icon';
-import { Badge, Button, Card, cx, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
+import { Badge, Button, Card, cx, inputBase, inputClass, QueryState } from '../components/ui';
 import { sortShifts } from '../lib/rules';
+import { rangeText } from '../lib/shiftTime';
 import { addMonths, datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 
 type Tab = 'mine' | 'all' | 'avail';
+const DISCARD = '제출하지 않은 변경이 있습니다. 버리고 넘어갈까요?';
+
+/** ui.tsx 의 Segmented 와 같은 모양인데 휴대폰에서 누르기 좋게 44px 이다. tabs 면 탭 목록(좌우 화살표로 이동) */
+function Chips<T extends string>({ value, options, onChange, tabs }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void | boolean; tabs?: boolean }) {
+  return (
+    <div
+      role={tabs ? 'tablist' : undefined}
+      className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full bg-brand-subtle p-1"
+      onKeyDown={(e) => {
+        const step = !tabs ? 0 : e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!step) return;
+        e.preventDefault();
+        const i = (options.findIndex((o) => o.value === value) + step + options.length) % options.length;
+        // 거절되면(저장 안 한 변경) 포커스도 옮기지 않는다
+        if (onChange(options[i].value) !== false) (e.currentTarget.children[i] as HTMLElement).focus();
+      }}
+    >
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            {...(tabs ? { role: 'tab', 'aria-selected': on, tabIndex: on ? 0 : -1 } : { 'aria-pressed': on })}
+            onClick={() => onChange(o.value)}
+            className={cx('h-11 shrink-0 rounded-full px-3.5 text-caption whitespace-nowrap transition-colors', on ? 'border border-line bg-surface font-medium' : 'text-muted hover:text-ink')}
+          >
+            {o.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function Portal() {
   const { code = '' } = useParams();
   const [sess, setSess] = useState(() => session.get(code));
+  const qc = useQueryClient();
   const entry = useQuery({ queryKey: ['portal', code], queryFn: () => portal.entry(code), retry: false });
+  // 교체돼 없어진 링크: 예전에 받아 둔 매장 이름·명단이 남아 있어도 안내만 보여준다
+  const invalid = entry.error instanceof ApiError && entry.error.status === 404;
   const leave = () => {
     session.clear(code);
     setSess(null);
   };
+  // 링크가 아직 살아 있는지 다시 묻는다
+  const recheck = useCallback(() => void qc.invalidateQueries({ queryKey: ['portal', code], exact: true }), [qc, code]);
+  // 토큰이 거절되면(PIN 초기화·링크 교체) api/portal.ts 가 저장된 세션을 지우고 알린다
+  useEffect(() => {
+    const onExpired = () => {
+      setSess(null);
+      recheck();
+    };
+    window.addEventListener(EXPIRED, onExpired);
+    return () => window.removeEventListener(EXPIRED, onExpired);
+  }, [recheck]);
+  useEffect(() => {
+    if (!invalid) return;
+    session.clear(code);
+    setSess(null);
+  }, [invalid, code]);
+  // 나간 뒤에는 받아 둔 근무표·내 정보를 남기지 않는다
+  useEffect(() => {
+    if (!sess) qc.removeQueries({ predicate: (q) => q.queryKey[0] === 'portal' && q.queryKey[1] === code && q.queryKey.length > 2 });
+  }, [sess, code, qc]);
 
   return (
     <div className="mx-auto min-h-dvh max-w-md px-4 pb-10">
-      <header className="flex items-center justify-between gap-3 py-4">
-        <h1 className="truncate text-lg font-bold">{entry.data?.storeName ?? '근무표'}</h1>
-        {sess && (
-          <button onClick={leave} className="shrink-0 text-caption text-muted underline underline-offset-2">
+      <header className="flex min-h-15 items-center justify-between gap-3 py-2">
+        <h1 className="truncate text-lg font-bold">{(!invalid && entry.data?.storeName) || '근무표'}</h1>
+        {sess && !invalid && (
+          <button onClick={leave} className="inline-flex min-h-11 shrink-0 items-center text-caption text-muted underline underline-offset-2">
             {sess.name} · 나가기
           </button>
         )}
       </header>
-      {!entry.data ? (
-        <QueryState queries={[entry]} />
-      ) : sess ? (
-        <Home code={code} sess={sess} onExpired={leave} />
-      ) : (
-        <Enter code={code} staff={entry.data.staff} onDone={setSess} />
-      )}
+      <main>
+        {invalid || !entry.data ? (
+          <QueryState queries={[entry]} />
+        ) : sess ? (
+          <Home code={code} sess={sess} onGone={recheck} />
+        ) : (
+          <Enter code={code} staff={entry.data.staff} onDone={setSess} />
+        )}
+      </main>
     </div>
   );
 }
@@ -101,7 +161,7 @@ function Enter({ code, staff, onDone }: { code: string; staff: PortalName[]; onD
       <Button type="submit" variant="primary" className="w-full" disabled={pin.length !== 4 || login.isPending}>
         {who.hasPin ? '들어가기' : 'PIN 정하고 들어가기'}
       </Button>
-      <button type="button" onClick={() => setWho(null)} className="block w-full text-center text-caption text-muted underline underline-offset-2">
+      <button type="button" onClick={() => setWho(null)} className="block min-h-11 w-full text-center text-caption text-muted underline underline-offset-2">
         다른 이름 고르기
       </button>
       {who.hasPin && <p className="text-center text-micro text-muted">PIN을 잊었으면 사장님께 초기화를 부탁하세요.</p>}
@@ -109,39 +169,45 @@ function Enter({ code, staff, onDone }: { code: string; staff: PortalName[]; onD
   );
 }
 
-function Home({ code, sess, onExpired }: { code: string; sess: PortalSession; onExpired: () => void }) {
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'mine', label: '내 근무' },
+  { value: 'all', label: '전체 근무표' },
+  { value: 'avail', label: '가능 시간' },
+];
+
+function Home({ code, sess, onGone }: { code: string; sess: PortalSession; onGone: () => void }) {
   const [tab, setTab] = useState<Tab>('mine');
+  // 가능 시간 탭에 제출하지 않은 변경이 있는지(Availability 가 적는다)
+  const dirty = useRef(false);
+  const go = (t: Tab) => {
+    if (t !== tab && dirty.current && !window.confirm(DISCARD)) return false;
+    setTab(t);
+  };
   const schedules = useQuery({ queryKey: ['portal', code, 'schedules'], queryFn: () => portal.schedules(code), retry: false });
   const me = useQuery({ queryKey: ['portal', code, 'me'], queryFn: () => portal.me(code), retry: false });
-  // PIN 초기화·링크 교체로 토큰이 끊기면 이름 고르기로 돌아간다
-  const expired = [schedules.error, me.error].some((e) => e instanceof ApiError && e.status === 401);
+  // 링크가 교체되면 서버가 404 로 답한다: 링크를 다시 확인해 안내 화면으로 보낸다(끊긴 토큰 401 은 Portal 이 받는다)
+  const gone = [schedules.error, me.error].some((e) => e instanceof ApiError && e.status === 404);
   useEffect(() => {
-    if (expired) onExpired();
-  }, [expired, onExpired]);
+    if (gone) onGone();
+  }, [gone, onGone]);
 
   return (
     <div className="space-y-4">
-      <Segmented<Tab>
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: 'mine', label: '내 근무' },
-          { value: 'all', label: '전체 근무표' },
-          { value: 'avail', label: '가능 시간' },
-        ]}
-      />
-      {tab === 'mine' && !!schedules.data?.changes?.length && <Changes changes={schedules.data.changes} />}
-      {tab === 'avail' ? (
-        me.data ? <Availability code={code} me={me.data} /> : <QueryState queries={[me]} />
-      ) : !schedules.data ? (
-        <QueryState queries={[schedules]} />
-      ) : !schedules.data.months.length ? (
-        <Card className="p-6 text-sm text-muted">확정된 근무표가 아직 없습니다. 사장님이 확정하면 여기에 나옵니다.</Card>
-      ) : tab === 'mine' ? (
-        <Mine code={code} data={schedules.data} staffId={sess.staffId} />
-      ) : (
-        <All data={schedules.data} staffId={sess.staffId} />
-      )}
+      <Chips tabs value={tab} onChange={go} options={TABS} />
+      <div role="tabpanel" aria-label={TABS.find((t) => t.value === tab)!.label} className="space-y-4">
+        {tab === 'mine' && !!schedules.data?.changes?.length && <Changes changes={schedules.data.changes} />}
+        {tab === 'avail' ? (
+          me.data ? <Availability code={code} me={me.data} dirtyRef={dirty} /> : <QueryState queries={[me]} />
+        ) : !schedules.data ? (
+          <QueryState queries={[schedules]} />
+        ) : !schedules.data.months.length ? (
+          <Card className="p-6 text-sm text-muted">확정된 근무표가 아직 없습니다. 사장님이 확정하면 여기에 나옵니다.</Card>
+        ) : tab === 'mine' ? (
+          <Mine code={code} data={schedules.data} staffId={sess.staffId} />
+        ) : (
+          <All data={schedules.data} staffId={sess.staffId} />
+        )}
+      </div>
       {/* 이미 홈 화면에서 연 경우(standalone)에는 숨긴다 */}
       <p className="text-center text-micro text-muted [@media(display-mode:standalone)]:hidden">브라우저 메뉴에서 '홈 화면에 추가'를 누르면 앱처럼 열 수 있습니다.</p>
     </div>
@@ -184,7 +250,7 @@ const COVER_DONE: Record<string, { label: string; tone: 'success' | 'danger' | '
   DECLINED: { label: '거절됨', tone: 'danger' },
   CLOSED: { label: '근무 변경됨', tone: 'neutral' },
 };
-const linkButton = 'py-2.5 text-caption text-muted underline underline-offset-2 disabled:opacity-40';
+const linkButton = 'inline-flex min-h-11 min-w-11 items-center justify-center text-caption text-muted underline underline-offset-2 disabled:opacity-40';
 
 function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; staffId: number }) {
   const qc = useQueryClient();
@@ -246,7 +312,7 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                       {dayLabel(s.date)}
                       {s.date === today && ' (오늘)'}
                       <span className="ml-2 font-normal tabular-nums text-muted">
-                        {partName(data, s.partId)} {s.start}–{s.end}
+                        {partName(data, s.partId)} {rangeText(s.start, s.end)}
                       </span>
                     </span>
                     {open ? (
@@ -257,9 +323,10 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                         </button>
                       </span>
                     ) : (
-                      // 퇴근 전이라 남아 있는 어제 근무는 대타를 요청할 수 없다(서버도 지난 근무는 400)
+                      // 퇴근 전이라 남아 있는 어제 근무와 이미 퇴근한 근무는 대타를 요청할 수 없다(서버도 400)
                       asking !== s.id &&
-                      s.date >= today && (
+                      s.date >= today &&
+                      !att?.clockOut && (
                         <button type="button" className={cx(linkButton, 'shrink-0')} onClick={() => ask(s.id)}>
                           대타 요청
                         </button>
@@ -275,7 +342,7 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                       {!att.clockOut && (
                         <Button
                           size="sm"
-                          className="shrink-0"
+                          className="min-h-11 min-w-16 shrink-0"
                           disabled={clock.isPending}
                           onClick={() => {
                             request.reset();
@@ -301,10 +368,10 @@ function Mine({ code, data, staffId }: { code: string; data: PortalSchedules; st
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-micro text-muted">사장님이 다른 사람에게 넘기면 근무가 빠집니다.</span>
                         <span className="flex shrink-0 gap-2">
-                          <Button type="button" size="sm" variant="ghost" onClick={() => ask(null)}>
+                          <Button type="button" size="sm" variant="ghost" className="min-h-11 min-w-12" onClick={() => ask(null)}>
                             닫기
                           </Button>
-                          <Button type="submit" size="sm" variant="primary" disabled={request.isPending}>
+                          <Button type="submit" size="sm" variant="primary" className="min-h-11" disabled={request.isPending}>
                             요청 보내기
                           </Button>
                         </span>
@@ -332,7 +399,7 @@ function All({ data, staffId }: { data: PortalSchedules; staffId: number }) {
   return (
     <div className="space-y-3">
       {data.months.length > 1 && (
-        <Segmented value={month.yearMonth} onChange={setYm} options={data.months.map((m) => ({ value: m.yearMonth, label: monthLabel(`${m.yearMonth}-01`) }))} />
+        <Chips value={month.yearMonth} onChange={setYm} options={data.months.map((m) => ({ value: m.yearMonth, label: monthLabel(`${m.yearMonth}-01`) }))} />
       )}
       {dates.map((d) => {
         const shifts = sortShifts(month.shifts.filter((s) => s.date === d));
@@ -345,7 +412,7 @@ function All({ data, staffId }: { data: PortalSchedules; staffId: number }) {
             {shifts.length ? (
               <ul className="divide-y divide-line">
                 {shifts.map((s) => (
-                  <Row key={s.id} strong={s.staffId === staffId} left={`${name(s.staffId)}${s.staffId === staffId ? ' (나)' : ''}`} right={`${partName(data, s.partId)} ${s.start}–${s.end}`} />
+                  <Row key={s.id} strong={s.staffId === staffId} left={`${name(s.staffId)}${s.staffId === staffId ? ' (나)' : ''}`} right={`${partName(data, s.partId)} ${rangeText(s.start, s.end)}`} />
                 ))}
               </ul>
             ) : (
@@ -358,7 +425,7 @@ function All({ data, staffId }: { data: PortalSchedules; staffId: number }) {
   );
 }
 
-function Availability({ code, me }: { code: string; me: PortalMe }) {
+function Availability({ code, me, dirtyRef }: { code: string; me: PortalMe; dirtyRef: MutableRefObject<boolean> }) {
   const qc = useQueryClient();
   const today = ymd(new Date());
   const fullTime = me.staff.employmentType === 'FULL_TIME';
@@ -384,11 +451,27 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
       setParts(tableOf(next.staff, ''));
     },
   });
+  const norm = (t: string[][]) => JSON.stringify(t.map((row) => [...row].sort()));
+  const partsDirty = norm(parts) !== norm(tableOf(me.staff, target));
+  const dirty = partsDirty || daysOff.join() !== (me.staff.daysOff ?? []).filter((d) => d >= today).sort().join();
+  // 탭을 옮기거나(Home 이 묻는다) 새로 고칠 때 제출 안 한 변경을 말없이 버리지 않는다
+  useEffect(() => {
+    dirtyRef.current = dirty;
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => {
+      dirtyRef.current = false;
+      window.removeEventListener('beforeunload', warn);
+    };
+  }, [dirty, dirtyRef]);
   const pick = (m: string) => {
     if (m === target) return;
-    const norm = (t: string[][]) => JSON.stringify(t.map((row) => [...row].sort()));
-    const dirty = norm(parts) !== norm(tableOf(me.staff, target));
-    if (dirty && !window.confirm('제출하지 않은 변경이 있습니다. 버리고 넘어갈까요?')) return;
+    // 달을 바꿔도 쉬는 날은 그대로라 표만 본다
+    if (partsDirty && !window.confirm(DISCARD)) return;
     submit.reset();
     revert.reset();
     setTarget(m);
@@ -415,7 +498,7 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
       ) : (
         <section>
           <h2 className="mb-2 text-sm font-bold">일할 수 있는 요일·파트</h2>
-          <Segmented
+          <Chips
             value={target}
             onChange={pick}
             options={[{ value: '', label: '기본(매달 같게)' }, ...months.map((m) => ({ value: m, label: own(m) ? `${monthName(m)} · 따로` : monthName(m) }))]}
@@ -440,7 +523,7 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
                   <span className="font-medium">{p.name}</span>
                   <br />
                   <span className="text-micro text-muted">
-                    {p.start}–{p.end}
+                    {rangeText(p.start, p.end)}
                   </span>
                 </span>
                 {DAY_LABELS.map((d, di) => {
@@ -462,7 +545,7 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
             ))}
           </div>
           {target && own(target) && (
-            <Button type="button" size="sm" className="mt-3" disabled={revert.isPending} onClick={() => revert.mutate()}>
+            <Button type="button" size="sm" className="mt-3 min-h-11" disabled={revert.isPending} onClick={() => revert.mutate()}>
               기본으로 되돌리기
             </Button>
           )}
@@ -481,7 +564,7 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
         {daysOff.length > 0 && (
           <ul className="mt-3 flex flex-wrap gap-1.5">
             {daysOff.map((d) => (
-              <li key={d} className="flex items-center gap-1 rounded-control bg-brand-subtle py-1.5 pl-3 pr-2 text-caption tabular-nums">
+              <li key={d} className="flex items-center rounded-control bg-brand-subtle pl-3 text-caption tabular-nums">
                 {dayLabel(d)}
                 <button
                   type="button"
@@ -489,7 +572,7 @@ function Availability({ code, me }: { code: string; me: PortalMe }) {
                     submit.reset();
                     setDaysOff((list) => list.filter((x) => x !== d));
                   }}
-                  className="grid size-6 place-items-center text-muted"
+                  className="grid size-11 place-items-center text-muted"
                   aria-label={`${d} 삭제`}
                 >
                   <Icon name="x" size={14} />

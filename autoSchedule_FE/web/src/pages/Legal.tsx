@@ -14,18 +14,18 @@ export function PublicShell({ children }: { children: ReactNode }) {
           <Mark size={28} />
           <span className="font-bold">오토스케줄</span>
         </Link>
-        <Link to="/login" className="text-sm underline underline-offset-2">
+        <Link to="/login" className="py-0.5 text-sm underline underline-offset-2">
           로그인
         </Link>
       </header>
       <main className="mx-auto max-w-3xl px-5 pb-16">{children}</main>
       <footer className="border-t border-line">
-        <div className="mx-auto flex max-w-3xl flex-wrap gap-x-4 gap-y-1 px-5 py-6 text-caption text-muted">
+        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-4 gap-y-1 px-5 py-5 text-caption text-muted">
           <span>{OPERATOR}</span>
-          <Link to="/terms" className="underline underline-offset-2">
+          <Link to="/terms" className="py-1 underline underline-offset-2">
             이용약관
           </Link>
-          <Link to="/privacy" className="underline underline-offset-2">
+          <Link to="/privacy" className="py-1 underline underline-offset-2">
             개인정보 처리방침
           </Link>
           <span>문의 {or(CONTACT_EMAIL)}</span>

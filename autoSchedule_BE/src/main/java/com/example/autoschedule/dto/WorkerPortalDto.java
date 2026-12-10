@@ -1,10 +1,12 @@
 package com.example.autoschedule.dto;
 
+import com.example.autoschedule.entity.Worker.EmploymentType;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
+import java.util.Map;
 
 /** 알바생 링크(/s/{코드}) 화면이 주고받는 형태. 시급·전화번호 같은 남의 정보는 담지 않는다. */
 public class WorkerPortalDto {
@@ -20,7 +22,16 @@ public class WorkerPortalDto {
 
     public record Session(String token, Long staffId, String name) {}
 
-    public record Me(String storeName, StaffDto.Response staff, List<StoreDto.PartItem> parts) {}
+    /** 알바생 본인에게 돌려주는 자기 정보: 가능 시간 화면이 쓰는 것만. 시급·전화번호·계약 시간 등은 본인에게도 내려주지 않는다 */
+    public record MyStaff(Long id, String name, EmploymentType employmentType, List<List<String>> availableParts,
+                          Map<String, List<List<String>>> monthParts, List<String> daysOff, String availabilitySubmittedAt) {
+        public static MyStaff from(StaffDto.Response s) {
+            return new MyStaff(s.id(), s.name(), s.employmentType(), s.availableParts(), s.monthParts(), s.daysOff(),
+                    s.availabilitySubmittedAt());
+        }
+    }
+
+    public record Me(String storeName, MyStaff staff, List<StoreDto.PartItem> parts) {}
 
     /** month(YYYY-MM)가 있으면 availableParts 는 그 달만의 표다. 없으면 기본 표 */
     public record AvailabilityRequest(

@@ -5,6 +5,9 @@ import Icon from './Icon';
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 export { cx };
 
+/** 키보드 포커스 표시: 2px 검정 테두리(흰 바탕·회색 바탕 모두 3:1 이상). 버튼처럼 누르는 것에 붙인다 */
+export const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink';
+
 type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 export function Button({
@@ -16,7 +19,7 @@ export function Button({
   return (
     <button
       className={cx(
-        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-40',
+        'inline-flex items-center justify-center gap-1.5 rounded-full font-medium whitespace-nowrap transition-colors', focusRing, 'disabled:cursor-not-allowed disabled:opacity-40',
         size === 'md' ? 'h-10 px-[18px] text-sm' : 'h-8 px-3 text-xs',
         // 검정(primary)은 화면당 하나
         variant === 'primary' && 'bg-ink text-white hover:bg-ink/85',
@@ -86,6 +89,7 @@ export function Segmented<T extends string>({
           onClick={() => onChange(o.value)}
           className={cx(
             'h-8 shrink-0 rounded-full px-3.5 text-caption whitespace-nowrap transition-colors',
+            focusRing,
             o.value === value ? 'border border-line bg-surface font-medium' : 'text-muted hover:text-ink',
           )}
         >
@@ -128,7 +132,7 @@ export function ShiftBlock({
       type="button"
       onClick={onClick}
       title={problems?.join('\n')}
-      className={cx('block w-full rounded-md px-2.5 py-2 text-left leading-tight hover:brightness-[0.97]', blockClass[kind], problems && 'ring-2 ring-inset ring-danger', className)}
+      className={cx('block w-full rounded-md px-2.5 py-2 text-left leading-tight hover:brightness-[0.97] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink', blockClass[kind], problems && 'ring-2 ring-inset ring-danger', className)}
     >
       {problems && <span className="sr-only">규칙 위반: {problems.join(', ')}. </span>}
       <span className="block truncate text-xs font-medium">
@@ -139,6 +143,8 @@ export function ShiftBlock({
     </button>
   );
 }
+
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   const dialog = useRef<HTMLDivElement>(null);
@@ -154,6 +160,37 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
+  // 포커스를 창 안에 가둔다: Tab은 끝에서 처음으로 돌고, 밖으로 나간 포커스는 다시 데려온다
+  useEffect(() => {
+    // 창이 겹쳐 있으면 맨 위(문서에서 마지막) 창만 가둔다
+    const top = () => {
+      const all = document.querySelectorAll('[aria-modal="true"]');
+      return !!dialog.current && all[all.length - 1] === dialog.current;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const el = dialog.current;
+      if (e.key !== 'Tab' || !el || !top()) return;
+      const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length);
+      const [first, last] = [items[0], items[items.length - 1]];
+      const at = document.activeElement;
+      const outside = !el.contains(at) || at === el;
+      // 누를 것이 없는 창은 창 자체에 머문다
+      const to = !first ? el : e.shiftKey ? (outside || at === first ? last : null) : outside || at === last ? first : null;
+      if (!to) return;
+      e.preventDefault();
+      to.focus();
+    };
+    const onFocus = (e: FocusEvent) => {
+      const el = dialog.current;
+      if (el && top() && e.target instanceof Node && !el.contains(e.target)) el.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    document.addEventListener('focusin', onFocus);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('focusin', onFocus);
+    };
+  }, []);
   return (
     // 배경에서 누르고 배경에서 뗄 때만 닫는다 (입력 중 스치는 탭으로 내용이 날아가지 않게)
     <div
@@ -174,7 +211,7 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
       >
         <header className="flex items-center justify-between px-6 pt-5 pb-2">
           <h2 className="font-bold">{title}</h2>
-          <button onClick={onClose} className="text-muted hover:text-ink" aria-label="닫기">
+          <button onClick={onClose} className={cx('rounded-md text-muted hover:text-ink', focusRing)} aria-label="닫기">
             <Icon name="x" size={18} />
           </button>
         </header>
@@ -197,7 +234,7 @@ export function Field({ label, children, hint }: { label: string; children: Reac
 
 /** 너비 없는 입력칸 모양. 너비를 따로 줄 때 쓴다 (inputClass의 w-full이 다른 너비를 이기므로) */
 export const inputBase =
-  'h-10 rounded-control border border-line-strong bg-surface px-3 text-sm outline-none focus:border-ink focus:ring-2 focus:ring-ink/10';
+  'h-10 rounded-control border border-line-strong bg-surface px-3 text-sm focus:border-ink focus-visible:outline-2 focus-visible:outline-ink';
 export const inputClass = `${inputBase} w-full`;
 
 /** 통계 띠: 카드 하나를 세로선으로 나눈다. 아이콘·색 없음. lead는 답이 되는 수치 하나 */

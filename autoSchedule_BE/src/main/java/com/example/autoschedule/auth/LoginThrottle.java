@@ -24,18 +24,19 @@ public class LoginThrottle {
     static final int MAX_KEYS = 10_000;
 
     public enum Kind {
-        LOGIN(20, Duration.ofMinutes(10), "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요."),
-        REFRESH(20, Duration.ofMinutes(10), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
-        PIN(30, Duration.ofMinutes(10), "시도가 너무 많습니다. 잠시 후 다시 시도하세요."),
-        RESET(5, Duration.ofHours(1), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
-        VERIFY(20, Duration.ofMinutes(10), "요청이 너무 많습니다. 잠시 후 다시 시도하세요."),
+        LOGIN(20, Duration.ofMinutes(10), "로그인 시도가 너무 많습니다. %d분 뒤 다시 시도하세요."),
+        REFRESH(20, Duration.ofMinutes(10), "요청이 너무 많습니다. %d분 뒤 다시 시도하세요."),
+        PIN(30, Duration.ofMinutes(10), "시도가 너무 많습니다. %d분 뒤 다시 시도하세요."),
+        RESET(5, Duration.ofHours(1), "요청이 너무 많습니다. %d분 뒤 다시 시도하세요."),
+        VERIFY(20, Duration.ofMinutes(10), "요청이 너무 많습니다. %d분 뒤 다시 시도하세요."),
         /** 인증 메일 다시 보내기. IP 가 아니라 사용자별로 센다(키 "u{id}"): 1분에 한 번, 하루 5번 */
-        RESEND(1, Duration.ofMinutes(1), "인증 메일은 1분에 한 번만 보낼 수 있습니다. 잠시 후 다시 시도하세요."),
+        RESEND(1, Duration.ofMinutes(1), "인증 메일은 1분에 한 번만 보낼 수 있습니다. %d분 뒤 다시 시도하세요."),
         RESEND_DAY(5, Duration.ofHours(24), "오늘 보낼 수 있는 인증 메일을 모두 보냈습니다. 내일 다시 시도하세요."),
-        SIGNUP(5, Duration.ofHours(1), "가입 시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
+        SIGNUP(5, Duration.ofHours(1), "가입 시도가 너무 많습니다. %d분 뒤 다시 시도하세요.");
 
         final int max;
         final Duration window;
+        /** %d 가 있으면 풀릴 때까지 남은 분으로 채운다 */
         final String message;
 
         Kind(int max, Duration window, String message) {
@@ -59,7 +60,7 @@ public class LoginThrottle {
     }
 
     public void checkAllowed(String email) {
-        check("e:" + email, MAX_FAILURES, "로그인 시도가 너무 많습니다. 잠시 후 다시 시도하세요.");
+        check("e:" + email, MAX_FAILURES, "로그인 시도가 너무 많습니다. %d분 뒤 다시 시도하세요.");
     }
 
     public void recordFailure(String email) {
@@ -85,7 +86,9 @@ public class LoginThrottle {
     private void check(String key, int max, String message) {
         Window w = windows.get(key);
         if (w != null && !expired(w) && w.failures() >= max) {
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, message);
+            // 남은 시간은 올림한 분: 실제로 풀리는 시각보다 이르게 말하지 않는다
+            long minutes = Math.max(1, (Duration.between(clock.instant(), w.end()).toSeconds() + 59) / 60);
+            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, String.format(message, minutes));
         }
     }
 

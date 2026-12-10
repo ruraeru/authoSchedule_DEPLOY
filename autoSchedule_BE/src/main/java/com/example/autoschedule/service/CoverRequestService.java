@@ -44,6 +44,7 @@ public class CoverRequestService {
     private final ScheduleRepository scheduleRepository;
     private final WorkerRepository workerRepository;
     private final ScheduleService scheduleService;
+    private final AttendanceService attendance;
 
     // ---------------------------------------------------------------- 알바생
 
@@ -56,6 +57,9 @@ public class CoverRequestService {
                 .findFirst().orElseThrow(() -> ApiException.notFound("근무를 찾을 수 없습니다."));
         if (shift.getWorkDate().isBefore(LocalDate.now())) {
             throw ApiException.badRequest("지난 근무는 대타를 요청할 수 없습니다.");
+        }
+        if (attendance.clockedOut(shift)) {
+            throw ApiException.badRequest("이미 퇴근한 근무는 대타를 요청할 수 없습니다.");
         }
         Map<CoverRequest, Shift> open = open(storeId);
         if (open.containsValue(shift)) throw ApiException.conflict("이미 대타를 요청한 근무입니다.");

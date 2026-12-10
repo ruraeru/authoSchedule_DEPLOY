@@ -55,13 +55,26 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
   const [breakStart, setBreakStart] = useState(shift?.breakStart ?? '');
   const [tentative, setTentative] = useState(shift?.tentative ?? false);
 
+  /** 시간을 고쳐서 벗어난 파트 이름. 파트 칸 아래에 알린다 */
+  const [leftPart, setLeftPart] = useState('');
+
   const setTimes = (s: string, e: string) => {
     setStart(s);
     setEnd(e);
     setBreakMinutes(minBreakFor(toMin(e) - toMin(s)));
     setBreakStart('');
   };
+  // 파트가 붙은 근무는 서버가 파트 시간으로 되돌린다. 시간이 파트와 달라지면 직접 입력으로 바꾼다
+  const editTimes = (s: string, e: string) => {
+    setTimes(s, e);
+    const p = store.parts.find((x) => x.id === partId);
+    if (p && (p.start !== s || p.end !== e)) {
+      setPartId(null);
+      setLeftPart(p.name);
+    }
+  };
   const choosePart = (id: string) => {
+    setLeftPart('');
     if (id === '') return setPartId(null);
     const p = store.parts.find((x) => x.id === id)!;
     setPartId(p.id);
@@ -162,7 +175,7 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
       {mode === 'work' && (
         <>
           {!fullTime && (
-            <Field label="파트">
+            <Field label="파트" hint={leftPart ? `시간이 ${leftPart} 파트와 달라져 '직접 입력'으로 바꿨습니다. 파트를 다시 고르면 파트 시간으로 돌아갑니다.` : undefined}>
               <select className={inputClass} value={partId ?? ''} onChange={(e) => choosePart(e.target.value)}>
                 {store.parts.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -175,14 +188,14 @@ function ShiftForm({ target, staff, store, onClose }: Props) {
           )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="출근">
-              <select className={inputClass} value={start} onChange={(e) => setTimes(e.target.value, end)}>
+              <select className={inputClass} value={start} onChange={(e) => editTimes(e.target.value, end)}>
                 {TIMES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
             </Field>
             <Field label="퇴근">
-              <select className={inputClass} value={end} onChange={(e) => setTimes(start, e.target.value)}>
+              <select className={inputClass} value={end} onChange={(e) => editTimes(start, e.target.value)}>
                 {TIMES.map((t) => (
                   <option key={t}>{t}</option>
                 ))}
