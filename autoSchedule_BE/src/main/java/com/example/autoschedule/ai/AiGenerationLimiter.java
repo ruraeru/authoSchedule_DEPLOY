@@ -48,13 +48,15 @@ public class AiGenerationLimiter {
         this.clock = clock;
     }
 
+    private static ApiException capReached(long userId, long storeId) {
+        log.warn("AI generation daily cap reached: userId={}, storeId={}", userId, storeId);
+        return new ApiException(HttpStatus.TOO_MANY_REQUESTS, "오늘 근무표를 만들 수 있는 횟수를 모두 썼습니다. 내일 다시 시도해 주세요.");
+    }
+
     public <T> T run(long userId, long storeId, Supplier<T> work) {
         LocalDate today = LocalDate.now(clock);
         Day d = daily.get(userId);
-        if (d != null && d.date().equals(today) && d.count() >= dailyCap) {
-            log.warn("AI generation daily cap reached: userId={}, storeId={}", userId, storeId);
-            throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "오늘 근무표를 만들 수 있는 횟수를 모두 썼습니다. 내일 다시 시도해 주세요.");
-        }
+        if (d != null && d.date().equals(today) && d.count() >= dailyCap) throw capReached(userId, storeId);
         if (!running.add(storeId)) {
             throw ApiException.conflict("이미 근무표를 생성하고 있습니다. 끝난 뒤 다시 시도해 주세요.");
         }
@@ -65,8 +67,12 @@ public class AiGenerationLimiter {
             }
             try {
                 if (daily.size() > 10_000) daily.values().removeIf(v -> !v.date().equals(today));
-                daily.merge(userId, new Day(today, 1), (old, one) ->
-                        old.date().equals(today) ? new Day(today, old.count() + 1) : one);
+                // 확인과 증가를 한 번에 한다: 여러 매장에서 동시에 눌러도 상한을 넘지 않는다
+                daily.merge(userId, new Day(today, 1), (old, one) -> {
+                    if (!old.date().equals(today)) return one;
+                    if (old.count() >= dailyCap) throw capReached(userId, storeId);
+                    return new Day(today, old.count() + 1);
+                });
                 return work.get();
             } finally {
                 permits.release();
