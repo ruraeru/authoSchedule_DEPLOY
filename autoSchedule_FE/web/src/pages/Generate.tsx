@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { keys, useStaff, useStore } from '../api/queries';
+import { keys, useSchedules, useStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { Button, Card, cx, QueryState } from '../components/ui';
@@ -48,7 +48,8 @@ export function Section({ title, children }: { title: string; children: ReactNod
 export default function Generate() {
   const staffQ = useStaff();
   const storeQ = useStore();
-  const [staff, store] = [staffQ.data, storeQ.data];
+  const schedulesQ = useSchedules();
+  const [staff, store, schedules] = [staffQ.data, storeQ.data, schedulesQ.data];
   const navigate = useNavigate();
   const qc = useQueryClient();
   const thisMonth = monthOf(ymd(new Date()));
@@ -78,7 +79,10 @@ export default function Generate() {
   const pct = estimate(elapsed);
   const step = STEP_AT.filter((at) => pct >= at).length - 1;
 
-  if (!staff || !store) return <QueryState queries={[staffQ, storeQ]} />;
+  if (!staff || !store || !schedules) return <QueryState queries={[staffQ, storeQ, schedulesQ]} />;
+  // 같은 달의 작성 중 근무표는 새 근무표로 바뀐다 (확정된 건 남는다)
+  const draft = schedules.find((s) => s.periodStart === req.periodStart && s.status !== 'CONFIRMED');
+  const submit = () => (!draft || window.confirm(`${monthLabel(req.periodStart)} 작성 중 근무표(근무 ${draft.shifts.length}건)를 지우고 새로 만들까요?`)) && gen.mutate(req);
   const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
   const set = (p: Partial<GenerateRequest>) => setReq((r) => ({ ...r, ...p }));
   // 고른 달만의 가능 시간을 낸 알바생 수. 서버가 그 표로 배치한다
@@ -164,7 +168,7 @@ export default function Generate() {
         {gen.error && <p role="alert" className="text-sm text-danger">생성 실패: {gen.error.message}</p>}
         <div className="flex items-center justify-end gap-3">
           {!staff.length && <span className="text-sm text-muted">직원·알바생을 먼저 등록하세요.</span>}
-          <Button variant="primary" onClick={() => gen.mutate(req)} disabled={!staff.length || gen.isPending}>
+          <Button variant="primary" onClick={submit} disabled={!staff.length || gen.isPending}>
             {gen.isPending ? '만드는 중…' : req.engine === 'AI' ? 'AI로 생성' : '자동 생성'}
           </Button>
         </div>

@@ -37,7 +37,8 @@ class CoverRequestServiceTest {
     final CoverRequestRepository requests = mock(CoverRequestRepository.class);
     final ScheduleService scheduleService = new ScheduleService(new CurrentStore(stores), schedules, mock(ShiftRepository.class), workers,
             mock(PartRepository.class), mock(WorkerAvailabilityRepository.class), new ReportService(new CurrentStore(stores), schedules, workers));
-    final CoverRequestService service = new CoverRequestService(requests, new CurrentStore(stores), schedules, workers, scheduleService);
+    final AttendanceService attendance = mock(AttendanceService.class);
+    final CoverRequestService service = new CoverRequestService(requests, new CurrentStore(stores), schedules, workers, scheduleService, attendance);
 
     /** 저장소 흉내: save 한 요청을 담아 두고 조회 메서드가 여기서 고른다 */
     final List<CoverRequest> saved = new ArrayList<>();
@@ -331,5 +332,24 @@ class CoverRequestServiceTest {
         assertThat(saved.get(0).getStatus()).isEqualTo(CoverRequest.OPEN);
         assertThat(s1.getWorker()).isSameAs(a);
         verify(requests, never()).findAll();
+    }
+
+    @Test
+    void aShiftAlreadyClockedOutOfCannotBeRequested() {
+        when(attendance.clockedOut(s1)).thenReturn(true);
+        Throwable t = catchThrowable(() -> request(a, "s1"));
+        assertThat(status(t)).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(t).hasMessage("이미 퇴근한 근무는 대타를 요청할 수 없습니다.");
+        assertThat(saved).isEmpty();
+    }
+
+    @Test
+    void theSummaryWritesAnOvernightEndAsNextDayClockTime() {
+        Shift late = shift("s9", a, tomorrow, part(12L, "야간", 22, 2));
+        Shift midnight = shift("s10", a, tomorrow, part(13L, "마감", 17, 0));
+        assertThat(ScheduleService.slot(late)).isEqualTo("야간 22:00–다음날 02:00");
+        assertThat(ScheduleService.slot(midnight)).isEqualTo("마감 17:00–24:00");
+        assertThat(ScheduleService.slot(s1)).isEqualTo("오픈 08:00–12:00");
+        assertThat(ScheduleService.describe(late)).endsWith(") 야간 22:00–다음날 02:00");
     }
 }

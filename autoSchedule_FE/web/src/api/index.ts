@@ -114,8 +114,8 @@ export const api = {
   getReport: (id: number): Promise<ScheduleReport> => http('GET', `/schedules/${id}/report`),
 
   listTemplates: (): Promise<Template[]> => http('GET', '/templates'),
-  saveTemplate: (name: string, scheduleId: number): Promise<Template> =>
-    http('POST', '/templates', { name, scheduleId }),
+  saveTemplate: (name: string, scheduleId: number, weekStart?: string): Promise<Template> =>
+    http('POST', '/templates', { name, scheduleId, weekStart }),
   deleteTemplate: (id: number): Promise<null> => http('DELETE', `/templates/${id}`),
   applyTemplate: (id: number, periodStart: string): Promise<Schedule> =>
     http('POST', `/templates/${id}/apply`, { periodStart }),

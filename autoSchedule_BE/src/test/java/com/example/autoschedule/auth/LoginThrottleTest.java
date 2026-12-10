@@ -81,4 +81,24 @@ class LoginThrottleTest {
         t.reset("a@x");
         assertThatCode(() -> t.checkAllowed("a@x")).doesNotThrowAnyException();
     }
+
+    @Test
+    void theLockMessageSaysHowManyMinutesAreLeft() {
+        MutableClock clock = new MutableClock();
+        LoginThrottle t = new LoginThrottle(clock);
+        for (int i = 0; i < LoginThrottle.MAX_FAILURES; i++) t.recordFailure("a@x");
+        assertThatThrownBy(() -> t.checkAllowed("a@x"))
+                .hasMessage("로그인 시도가 너무 많습니다. " + LoginThrottle.WINDOW.toMinutes() + "분 뒤 다시 시도하세요.");
+
+        clock.now = clock.now.plus(Duration.ofSeconds(61));
+        assertThatThrownBy(() -> t.checkAllowed("a@x"))
+                .hasMessage("로그인 시도가 너무 많습니다. " + (LoginThrottle.WINDOW.toMinutes() - 1) + "분 뒤 다시 시도하세요.");
+
+        for (int i = 0; i < 30; i++) t.recordIpFailure(LoginThrottle.Kind.PIN, "1.1.1.1");
+        assertThatThrownBy(() -> t.checkIp(LoginThrottle.Kind.PIN, "1.1.1.1"))
+                .hasMessage("시도가 너무 많습니다. 10분 뒤 다시 시도하세요.");
+        for (int i = 0; i < 5; i++) t.recordIpFailure(LoginThrottle.Kind.RESEND_DAY, "u1");
+        assertThatThrownBy(() -> t.checkIp(LoginThrottle.Kind.RESEND_DAY, "u1"))
+                .hasMessage("오늘 보낼 수 있는 인증 메일을 모두 보냈습니다. 내일 다시 시도하세요.");
+    }
 }

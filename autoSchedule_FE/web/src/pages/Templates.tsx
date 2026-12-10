@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api';
-import { keys, useTemplates } from '../api/queries';
+import { keys, useSchedules, useTemplates } from '../api/queries';
 import PageHeader from '../components/PageHeader';
 import { Button, Card, inputClass, QueryState } from '../components/ui';
 import { addMonths, monthLabel, monthOf, ymd } from '../lib/time';
@@ -10,6 +10,8 @@ import { addMonths, monthLabel, monthOf, ymd } from '../lib/time';
 export default function Templates() {
   const q = useTemplates();
   const data = q.data;
+  const schedulesQ = useSchedules();
+  const schedules = schedulesQ.data;
   const qc = useQueryClient();
   const navigate = useNavigate();
   const thisMonth = monthOf(ymd(new Date()));
@@ -28,7 +30,10 @@ export default function Templates() {
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.templates }),
   });
 
-  if (!data) return <QueryState queries={[q]} />;
+  if (!data || !schedules) return <QueryState queries={[q, schedulesQ]} />;
+  // 같은 달의 작성 중 근무표는 템플릿으로 만든 근무표로 바뀐다 (확정된 건 남는다)
+  const draft = schedules.find((s) => s.periodStart === month && s.status !== 'CONFIRMED');
+  const applyTo = (id: number) => (!draft || window.confirm(`${monthLabel(month)} 작성 중 근무표(근무 ${draft.shifts.length}건)를 지우고 새로 만들까요?`)) && apply.mutate(id);
   return (
     <div className="max-w-3xl">
       <PageHeader
@@ -66,7 +71,7 @@ export default function Templates() {
               <Button size="sm" variant="ghost" onClick={() => remove.mutate(t.id)} disabled={remove.isPending}>
                 삭제
               </Button>
-              <Button size="sm" onClick={() => apply.mutate(t.id)} disabled={apply.isPending}>
+              <Button size="sm" onClick={() => applyTo(t.id)} disabled={apply.isPending}>
                 적용
               </Button>
             </li>

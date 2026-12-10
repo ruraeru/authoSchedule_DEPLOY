@@ -53,8 +53,8 @@ class MultiStoreIsolationTest {
             mock(PartRepository.class), availability, report);
     final TemplateService templateService = new TemplateService(current, templates, schedules, workers,
             mock(PartRepository.class), availability, JsonMapper.builder().build(), report);
-    final CoverRequestService cover = new CoverRequestService(requests, current, schedules, workers, scheduleService);
     final AttendanceService attendance = new AttendanceService(records, current, schedules, shifts, workers);
+    final CoverRequestService cover = new CoverRequestService(requests, current, schedules, workers, scheduleService, attendance);
 
     final Store a = store(A);
     final Store b = store(B);

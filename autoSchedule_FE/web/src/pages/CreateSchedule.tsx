@@ -5,6 +5,7 @@ import { api } from '../api';
 import { keys, useSchedules, useStaff } from '../api/queries';
 import PageHeader from '../components/PageHeader';
 import { Button, Card, QueryState } from '../components/ui';
+import { partsTable } from '../lib/rules';
 import { addMonths, md, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 import { Choice, Section } from './Generate';
 
@@ -34,6 +35,9 @@ export default function CreateSchedule() {
 
   if (!staff || !schedules) return <QueryState queries={[staffQ, schedulesQ]} />;
   const fixed = staff.filter((s) => s.employmentType === 'FULL_TIME' && s.workHours?.some(Boolean));
+  // 서버의 미리 채우기는 알바생이 가능하다고 고른 파트도 전부 채운다
+  const partTimers = staff.filter((s) => s.employmentType === 'PART_TIME' && partsTable(s, month).some((d) => d?.length)).length;
+  const fills = [fixed.length && `${fixed.map((s) => s.name).join(', ')}님의 요일별 고정 근무`, partTimers && `알바생 ${partTimers}명이 가능하다고 고른 파트 전부`].filter(Boolean);
   // 같은 달의 작성 중 근무표는 새 근무표로 바뀐다 (확정된 건 남는다)
   const draft = schedules.find((s) => s.periodStart === month && s.status !== 'CONFIRMED');
   const submit = () => (!draft || window.confirm(`${monthLabel(month)} 작성 중 근무표(근무 ${draft.shifts.length}건)를 지우고 새로 만들까요?`)) && create.mutate();
@@ -53,9 +57,9 @@ export default function CreateSchedule() {
           <label className={`flex items-start gap-2.5 rounded-control border border-line-strong p-4 ${copying ? 'opacity-50' : ''}`}>
             <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={prefill && !copying} disabled={copying} onChange={(e) => setPrefill(e.target.checked)} />
             <span>
-              <span className="block text-sm font-bold">직원 고정 근무 미리 넣기</span>
+              <span className="block text-sm font-bold">고정 근무 미리 넣기 (직원·알바생)</span>
               <span className="mt-0.5 block text-xs text-muted">
-                {fixed.length ? `${fixed.map((s) => s.name).join(', ')}님의 요일별 고정 근무를 한 달 내내 채워 둡니다.` : '고정 근무가 등록된 직원이 없습니다.'} 끄면 완전히 빈 근무표로 시작합니다.
+                {fills.length ? `${fills.join('와 ')}를 한 달 내내 채워 둡니다. 휴무 요청일은 빠집니다.` : '고정 근무가 등록된 직원도, 가능한 파트를 고른 알바생도 없습니다.'} 끄면 완전히 빈 근무표로 시작합니다.
               </span>
             </span>
           </label>

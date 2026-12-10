@@ -49,7 +49,7 @@ public class StoreDto {
      * demand 가 없으면 파트별 required 에서 만든다(프론트는 파트별 필요 인원만 보낸다).
      */
     public record Request(
-            @NotBlank @Size(max = 100) String name,
+            @NotBlank(message = "매장 이름을 입력해 주세요.") @Size(max = 100) String name,
             @Size(max = 100) String branch,
             Store.SizeMode sizeMode,
             Store.Scale size,

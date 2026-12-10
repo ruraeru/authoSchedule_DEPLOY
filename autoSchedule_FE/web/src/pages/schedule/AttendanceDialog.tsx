@@ -16,6 +16,8 @@ function Line({ row, busy, onSave, onClear }: { row: AttendanceRow; busy: boolea
   const [clockOut, setClockOut] = useState(row.clockOut ?? '');
   const changed = clockIn !== (row.clockIn ?? '') || clockOut !== (row.clockOut ?? '');
   const who = `${row.staffName} ${dayLabel(row.date)}`;
+  // 하루에 근무가 둘이면 이름·날짜가 같으므로 계획 시각으로 구분한다
+  const shift = `${who} ${row.start}–${row.end} 근무`;
   return (
     <tr>
       <td className="px-3 py-2 tabular-nums">{dayLabel(row.date)}</td>
@@ -24,10 +26,10 @@ function Line({ row, busy, onSave, onClear }: { row: AttendanceRow; busy: boolea
         {row.start}–{row.end}
       </td>
       <td className="px-3 py-1.5">
-        <input type="time" aria-label={`${who} 출근 시각`} className={timeInput} value={clockIn} onChange={(e) => setClockIn(e.target.value)} />
+        <input type="time" aria-label={`${shift} 출근 시각`} className={timeInput} value={clockIn} onChange={(e) => setClockIn(e.target.value)} />
       </td>
       <td className="px-3 py-1.5">
-        <input type="time" aria-label={`${who} 퇴근 시각`} className={timeInput} value={clockOut} onChange={(e) => setClockOut(e.target.value)} />
+        <input type="time" aria-label={`${shift} 퇴근 시각`} className={timeInput} value={clockOut} onChange={(e) => setClockOut(e.target.value)} />
       </td>
       <td className="px-3 py-2 text-right tabular-nums">{workedLabel(row.workedMinutes)}</td>
       <td className="px-3 py-2">
@@ -39,7 +41,7 @@ function Line({ row, busy, onSave, onClear }: { row: AttendanceRow; busy: boolea
           저장
         </Button>
         {row.id !== null && (
-          <Button size="sm" variant="ghost" className="ml-1" disabled={busy} onClick={() => window.confirm(`${who} 출퇴근 기록을 지울까요?`) && onClear()}>
+          <Button size="sm" variant="ghost" className="ml-1" disabled={busy} onClick={() => window.confirm(`${shift} 출퇴근 기록을 지울까요?`) && onClear()}>
             지우기
           </Button>
         )}

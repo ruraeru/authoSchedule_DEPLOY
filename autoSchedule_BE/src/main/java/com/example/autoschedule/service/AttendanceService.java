@@ -121,6 +121,13 @@ public class AttendanceService {
         return mine(shift, records.save(a));
     }
 
+    /** 이미 퇴근까지 기록된 근무인가(끝난 근무에는 대타 요청을 받지 않는다). */
+    @Transactional(readOnly = true)
+    public boolean clockedOut(Shift shift) {
+        Attendance a = find(shift);
+        return a != null && a.getClockOut() != null;
+    }
+
     /**
      * 알바생 화면에 버튼·기록을 붙일 근무: 오늘 근무 전부와, 어제·내일 근무 중 지금 누를 수 있는 것
      * (자정을 넘겨 끝났거나 아직 퇴근을 안 누른 어제 근무, 자정 직후 시작이라 지금 출근할 수 있는 내일 근무).

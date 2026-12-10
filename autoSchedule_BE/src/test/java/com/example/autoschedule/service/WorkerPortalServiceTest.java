@@ -2,6 +2,7 @@ package com.example.autoschedule.service;
 
 import com.example.autoschedule.auth.LoginThrottle;
 import com.example.autoschedule.auth.jwt.JwtProvider;
+import com.example.autoschedule.dto.StaffDto;
 import com.example.autoschedule.dto.WorkerPortalDto;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Worker;
@@ -36,9 +37,10 @@ class WorkerPortalServiceTest {
     final WorkerRepository workers = mock(WorkerRepository.class);
     final ScheduleChangeRepository changes = mock(ScheduleChangeRepository.class);
     final JwtProvider jwt = new JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800);
+    final StaffService staffService = mock(StaffService.class);
     final WorkerPortalService portal = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class),
             changes, mock(CoverRequestService.class), mock(AttendanceService.class),
-            mock(StaffService.class), mock(StoreService.class), new BCryptPasswordEncoder(4), jwt, new LoginThrottle());
+            staffService, mock(StoreService.class), new BCryptPasswordEncoder(4), jwt, new LoginThrottle());
     final Worker worker = new Worker();
 
     @BeforeEach
@@ -46,12 +48,19 @@ class WorkerPortalServiceTest {
         Store store = new Store();
         store.setId(1L);
         store.setName("매장");
+        store.setShareCode("code");
         worker.setId(7L);
         worker.setName("이서준");
         worker.setStore(store);
         when(stores.findByShareCode("code")).thenReturn(Optional.of(store));
         when(workers.findByIdAndStoreId(7L, 1L)).thenReturn(Optional.of(worker));
+        when(staffService.view(worker)).thenReturn(FULL);
     }
+
+    /** 사장님 화면용 응답: 시급·전화번호 등이 다 들어 있다 */
+    static final StaffDto.Response FULL = new StaffDto.Response(7L, "이서준", Worker.EmploymentType.PART_TIME, "매니저", 12_345,
+            true, 20, List.of(10, 20), List.of(List.of("10")), List.of(), "010-1234-5678", List.of("2027-01-02"), true,
+            "2026-12-01T10:00", null, java.util.Map.of("2027-01", List.of(List.of("11"))));
 
     private static HttpStatus status(Throwable t) {
         assertThat(t).isInstanceOf(ApiException.class);
@@ -132,6 +141,8 @@ class WorkerPortalServiceTest {
         when(workers.findByIdAndStoreId(8L, 1L)).thenReturn(Optional.of(other));
         String token = p.login("code", new WorkerPortalDto.LoginRequest(7L, "1234"), "1.1.1.1").token();
         List<List<String>> table = List.of(List.of("10"));
+        when(staff.submitAvailability(worker, "2027-01", table, List.of())).thenReturn(FULL);
+        when(staff.removeMonth(worker, "2027-01")).thenReturn(FULL);
 
         // 요청에는 구성원 id 가 없다: 누구 표인지는 토큰만 정한다
         p.submit("code", token, new WorkerPortalDto.AvailabilityRequest("2027-01", table, List.of()));
@@ -140,7 +151,7 @@ class WorkerPortalServiceTest {
         verify(staff).removeMonth(worker, "2027-01");
 
         // 토큰이 없거나, 사장님 토큰이거나, 남의 PIN 으로 만든 토큰이면 아무것도 쓰지 않는다
-        for (String bad : new String[]{null, "x", jwt.createAccessToken(8L), jwt.createWorkerToken(8L, "wrongpin")}) {
+        for (String bad : new String[]{null, "x", jwt.createAccessToken(8L), jwt.createWorkerToken(8L, "wrongpin", "x")}) {
             assertThat(status(catchThrowable(() -> p.submit("code", bad,
                     new WorkerPortalDto.AvailabilityRequest("2027-01", table, List.of()))))).isEqualTo(HttpStatus.UNAUTHORIZED);
             assertThat(status(catchThrowable(() -> p.removeMonth("code", bad, "2027-01")))).isEqualTo(HttpStatus.UNAUTHORIZED);
@@ -152,5 +163,31 @@ class WorkerPortalServiceTest {
     @Test
     void unknownLinkIsNotFound() {
         assertThat(status(catchThrowable(() -> portal.entry("nope")))).isEqualTo(HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void aTokenFromBeforeTheLinkWasRotatedOrWithoutACodeMarkIsRejected() {
+        String token = login("1234").token();
+        // 링크를 새로 만들면 같은 매장이 새 코드로 열린다
+        assertThat(portal.me("code", token).storeName()).isEqualTo("매장");
+        when(stores.findByShareCode("code2")).thenReturn(Optional.of(worker.getStore()));
+        worker.getStore().setShareCode("code2");
+        assertThat(status(catchThrowable(() -> portal.me("code2", token)))).isEqualTo(HttpStatus.UNAUTHORIZED);
+        worker.getStore().setShareCode("code");
+
+        // 코드 지문을 싣기 전에 발급된 토큰(PIN 지문은 맞다)
+        String pinMark = worker.getPinHash().substring(worker.getPinHash().length() - 8);
+        assertThat(status(catchThrowable(() -> portal.me("code", jwt.createWorkerToken(7L, pinMark, null)))))
+                .isEqualTo(HttpStatus.UNAUTHORIZED);
+    }
+
+    @Test
+    void meCarriesOnlyWhatTheAvailabilityScreenUses() throws Exception {
+        WorkerPortalDto.Me me = portal.me("code", login("1234").token());
+
+        assertThat(me.staff()).isEqualTo(new WorkerPortalDto.MyStaff(7L, "이서준", Worker.EmploymentType.PART_TIME,
+                List.of(List.of("10")), java.util.Map.of("2027-01", List.of(List.of("11"))), List.of("2027-01-02"), "2026-12-01T10:00"));
+        assertThat(java.util.Arrays.stream(WorkerPortalDto.MyStaff.class.getRecordComponents()).map(c -> c.getName()))
+                .containsExactly("id", "name", "employmentType", "availableParts", "monthParts", "daysOff", "availabilitySubmittedAt");
     }
 }
