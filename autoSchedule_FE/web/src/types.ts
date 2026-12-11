@@ -128,6 +128,15 @@ export interface Schedule {
   changedWorkers?: number;
 }
 
+/** AI 생성은 서버가 뒤에서 만든다. 지금 매장의 마지막 생성 상태 */
+export interface Generation {
+  state: 'NONE' | 'RUNNING' | 'DONE' | 'FAILED';
+  periodStart: string | null;
+  elapsedSeconds: number;
+  error: string | null;
+  scheduleId: number | null;
+}
+
 export interface GenerateRequest {
   periodStart: string;
   weeklyHolidayPay: WeeklyHolidayPolicy;

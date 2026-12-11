@@ -10,6 +10,7 @@ export const keys = {
   stores: ['stores'] as const,
   staff: ['staff'] as const,
   schedules: ['schedules'] as const,
+  generation: ['generation'] as const,
   schedule: (id: number) => ['schedules', id] as const,
   report: (id: number) => ['schedules', id, 'report'] as const,
   templates: ['templates'] as const,
@@ -26,6 +27,9 @@ export const useStaff = () => useQuery({ queryKey: keys.staff, queryFn: api.list
 /** 퇴사자 포함: 구성원 관리와, 지난 근무표에 퇴사자 이름을 보여야 하는 화면 */
 export const useAllStaff = () => useQuery({ queryKey: keys.staff, queryFn: api.listStaff });
 export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: api.listSchedules });
+/** AI 생성 상태. 만드는 동안만 3초마다 다시 묻는다 */
+export const useGeneration = () =>
+  useQuery({ queryKey: keys.generation, queryFn: api.generation, staleTime: 0, refetchInterval: (q) => (q.state.data?.state === 'RUNNING' ? 3000 : false) });
 export const useSchedule = (id: number) => useQuery({ queryKey: keys.schedule(id), queryFn: () => api.getSchedule(id) });
 export const useTemplates = () => useQuery({ queryKey: keys.templates, queryFn: api.listTemplates });
 export const useCoverRequests = () => useQuery({ queryKey: keys.coverRequests, queryFn: api.listCoverRequests });

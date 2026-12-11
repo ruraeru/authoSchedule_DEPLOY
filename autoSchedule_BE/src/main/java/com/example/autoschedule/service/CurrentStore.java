@@ -50,6 +50,11 @@ public class CurrentStore {
                 .orElseThrow(() -> ApiException.notFound(NOT_FOUND)));
     }
 
+    /** 요청 밖(백그라운드 작업)에서 쓴다: 요청 때 정한 매장 id 를 들고 와서 같은 잠금으로 읽는다. 소유는 여기서도 userId 로 확인한다. */
+    public Optional<Store> findLockedById(Long storeId, Long userId) {
+        return storeRepository.findWithLockByIdAndUserId(storeId, userId);
+    }
+
     /** 헤더가 없으면 null, 숫자가 아니면 400. */
     private static Long requestedId() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs)) return null;

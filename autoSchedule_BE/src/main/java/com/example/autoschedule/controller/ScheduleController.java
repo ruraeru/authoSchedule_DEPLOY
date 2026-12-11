@@ -44,11 +44,27 @@ public class ScheduleController {
         return scheduleService.create(userId, request);
     }
 
-    /** AI 근무표 생성. 외부 호출이 오래 걸릴 수 있다(시도당 최대 gemini.timeout-seconds). */
+    /** 자동 생성. RULE 은 만든 근무표를 바로 돌려주고(200), AI 는 몇 분 걸려서 시작만 하고 상태를 돌려준다(202). */
     @PostMapping("/generate")
-    public ScheduleDto.Response generate(@AuthenticationPrincipal Long userId,
-                                         @Valid @RequestBody ScheduleDto.GenerateRequest request) {
-        return aiScheduleService.generate(userId, request);
+    public ResponseEntity<?> generate(@AuthenticationPrincipal Long userId,
+                                      @Valid @RequestBody ScheduleDto.GenerateRequest request) {
+        if (ScheduleDto.ENGINE_AI.equals(request.engineValue())) {
+            return ResponseEntity.accepted().body(aiScheduleService.start(userId, request));
+        }
+        return ResponseEntity.ok(aiScheduleService.generate(userId, request));
+    }
+
+    /** 지금 매장의 AI 생성 상태(NONE | RUNNING | DONE | FAILED). 화면이 몇 초마다 묻는다. */
+    @GetMapping("/generation")
+    public AiScheduleService.Generation generation(@AuthenticationPrincipal Long userId) {
+        return aiScheduleService.generation(userId);
+    }
+
+    /** 끝난 생성의 알림을 닫는다. */
+    @DeleteMapping("/generation")
+    public ResponseEntity<Void> dismissGeneration(@AuthenticationPrincipal Long userId) {
+        aiScheduleService.dismiss(userId);
+        return ResponseEntity.noContent().build();
     }
 
     @DeleteMapping("/{id}")

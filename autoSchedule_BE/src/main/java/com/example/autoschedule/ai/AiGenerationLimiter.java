@@ -17,7 +17,7 @@ import java.util.concurrent.Semaphore;
 import java.util.function.Supplier;
 
 /**
- * AI 생성 한 번이 요청 스레드를 몇 분 잡으므로 (a) 매장당 동시 1건, (b) 서버 전체 동시 N건, (c) 계정(사용자)당 하루 상한을 둔다.
+ * AI 생성 한 번이 스레드를 몇 분 잡으므로 (a) 매장당 동시 1건, (b) 서버 전체 동시 N건, (c) 계정(사용자)당 하루 상한을 둔다.
  * 하루 상한은 매장이 아니라 계정으로 센다: 매장을 여러 개 만들어도 늘지 않는다.
  * DB 트랜잭션 밖에서만 부른다(락을 쥔 채로 기다리지 않게).
  */
@@ -54,6 +54,19 @@ public class AiGenerationLimiter {
     }
 
     public <T> T run(long userId, long storeId, Supplier<T> work) {
+        acquire(userId, storeId);
+        try {
+            return work.get();
+        } finally {
+            release(storeId);
+        }
+    }
+
+    /**
+     * 자리를 잡는다. 거절이면 던지고 아무것도 남기지 않는다. 잡았으면 일이 끝난 뒤 release 를 꼭 한 번 부른다.
+     * 거절은 요청 스레드에서 바로 알리고 일은 다른 스레드에서 할 때 run 대신 쓴다.
+     */
+    public void acquire(long userId, long storeId) {
         LocalDate today = LocalDate.now(clock);
         Day d = daily.get(userId);
         if (d != null && d.date().equals(today) && d.count() >= dailyCap) throw capReached(userId, storeId);
@@ -73,12 +86,18 @@ public class AiGenerationLimiter {
                     if (old.count() >= dailyCap) throw capReached(userId, storeId);
                     return new Day(today, old.count() + 1);
                 });
-                return work.get();
-            } finally {
+            } catch (RuntimeException e) {
                 permits.release();
+                throw e;
             }
-        } finally {
+        } catch (RuntimeException e) {
             running.remove(storeId);
+            throw e;
         }
+    }
+
+    public void release(long storeId) {
+        permits.release();
+        running.remove(storeId);
     }
 }
