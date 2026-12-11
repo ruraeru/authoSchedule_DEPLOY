@@ -31,7 +31,7 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
             const on = now !== undefined && toMin(s.start) <= now && now < toMin(s.end);
             return (
               <li key={s.id} className={cx('flex items-center gap-2 rounded-md px-2.5 py-2 text-sm', TONE[l.tone] ?? TONE.staff, s.tentative && 'border-[1.5px] border-dashed border-staff bg-surface')}>
-                <span className="w-10 shrink-0 text-xs">{l.label}</span>
+                <span className="w-14 shrink-0 truncate text-xs">{l.label}</span>
                 <span className="min-w-0 flex-1 truncate font-medium">{name(s.staffId)}</span>
                 {on && <span className="text-xs font-medium">근무 중</span>}
                 <span className="tabular-nums">
@@ -43,7 +43,7 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
       )}
     </ul>
     <div className="hidden overflow-x-auto sm:block">
-      <div className="grid min-w-[640px] grid-cols-[72px_1fr] gap-x-3">
+      <div className="relative grid min-w-[640px] grid-cols-[72px_1fr] gap-x-3">
         <span />
         <div className="relative h-5 text-xs text-muted tabular-nums">
           {ticks.map((h) => (
@@ -80,7 +80,8 @@ export default function TodayStrip({ shifts, staff, store, now }: { shifts: Shif
           </div>
         ))}
         {now !== undefined && now >= FROM && now <= TO && (
-          <div className="pointer-events-none relative col-start-2 row-start-1 row-end-[-1]">
+          // 격자 칸을 차지하면 자동 배치되는 눈금·줄이 한 칸씩 밀린다. 칸 밖에서 시간 열(72px + 간격 12px 뒤) 위에 겹친다
+          <div className="pointer-events-none absolute inset-y-0 right-0 left-[84px]">
             <span className="absolute inset-y-0 w-[1.5px] bg-ink" style={{ left: pct(now) }} />
             <span className="absolute -top-0.5 -translate-x-1/2 bg-surface px-1 text-xs font-medium tabular-nums" style={{ left: pct(now) }}>
               {fromMin(now)}
