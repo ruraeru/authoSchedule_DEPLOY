@@ -36,7 +36,7 @@ public class AiSchedulePipeline {
     public static final int MAX_CORRECTIONS = 2;
 
     /** 남은 예산이 이보다 적으면 보정·형식 재요청 호출을 시작하지 않는다. */
-    static final long MIN_REMAINING_MILLIS = 30_000;
+    static final long MIN_REMAINING_MILLIS = 90_000; // 재요청의 타임아웃은 남은 예산이다. 90초보다 짧은 타임아웃으로는 부르지 않는다
 
     public record AcceptedLine(long staffId, LocalDate date, Long partId, int startMin, int endMin) {}
 

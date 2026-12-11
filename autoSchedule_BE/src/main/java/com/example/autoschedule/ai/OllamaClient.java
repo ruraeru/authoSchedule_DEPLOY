@@ -25,7 +25,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Ollama 호환 서버(LLM_BASE_URL)의 /api/chat 호출. 프론트 api/generate.ts 의 generateJson 과 같은 방식이다.
+ * Ollama 호환 서버(LLM_BASE_URL)의 /api/chat 호출. 이 앱에서 AI 서버를 부르는 곳은 여기 하나다.
  * stream:false 로 응답 JSON 한 개를 받아 message.content 를 꺼낸다(joinStream 은 NDJSON 한 줄짜리로 그대로 처리한다).
  * ai.provider=gemini 이면 이 대신 {@link GeminiClient} 를 쓴다.
  */
@@ -40,6 +40,13 @@ public class OllamaClient implements ScheduleAiClient {
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Chunk(Message message, Boolean done, @JsonProperty("done_reason") String doneReason, String error) {}
 
+    // 요청마다 똑같이 보내는 값. 하나라도 다르면 서버가 모델을 다시 올려 첫 응답이 늦어진다(서버는 OLLAMA_KEEP_ALIVE=-1).
+    // 호출을 늘리더라도 이 상수를 쓴다. 값을 바꾸려면 AI 서버 설정과 같이 바꾼다
+    static final boolean THINK = false;
+    static final boolean STREAM = false;
+    static final int NUM_CTX = 8192;
+    static final int KEEP_ALIVE = -1; // 내리지 않고 계속 올려 둔다
+
     private final RestClient restClient;
     private final HttpClient httpClient;
     private final Duration timeout;
@@ -47,20 +54,17 @@ public class OllamaClient implements ScheduleAiClient {
     private final String baseUrl;
     private final String model;
     private final String apiKey;
-    private final int numCtx;
 
     public OllamaClient(JsonMapper mapper,
                         @Value("${llm.base-url:https://ai.ruraeru.xyz}") String baseUrl,
                         @Value("${llm.model:qwen3.5:9b}") String model,
                         @Value("${llm.api-key:}") String apiKey,
-                        @Value("${llm.num-ctx:8192}") int numCtx,
                         @Value("${llm.timeout-seconds:300}") long timeoutSeconds) {
         this.mapper = mapper;
         this.baseUrl = baseUrl.replaceAll("/+$", "");
         this.model = model;
         // 환경변수에 붙여넣을 때 섞이는 공백·따옴표·"Bearer " 를 걷어낸다
         this.apiKey = apiKey.trim().replaceAll("^[\"']|[\"']$", "").replaceFirst("(?i)^Bearer\\s+", "");
-        this.numCtx = numCtx;
         this.httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
         this.timeout = Duration.ofSeconds(timeoutSeconds);
         this.restClient = restClientFor(timeout);
@@ -91,10 +95,10 @@ public class OllamaClient implements ScheduleAiClient {
         body.put("model", model);
         body.put("messages", messages);
         body.put("format", toJsonSchema(responseSchema));
-        body.put("think", false);
-        body.put("stream", false);
-        body.put("options", Map.of("num_ctx", numCtx));
-        body.put("keep_alive", "30m");
+        body.put("think", THINK);
+        body.put("stream", STREAM);
+        body.put("options", Map.of("num_ctx", NUM_CTX));
+        body.put("keep_alive", KEEP_ALIVE);
 
         String ndjson;
         try {
