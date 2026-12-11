@@ -24,6 +24,18 @@ class AiGenerationLimiterTest {
     }
 
     @Test
+    void acquiredSlotBlocksTheStoreUntilReleased() {
+        AiGenerationLimiter l = new AiGenerationLimiter(1, 20);
+        l.acquire(9L, 1L);
+        assertThat(statusOf(() -> l.acquire(9L, 1L))).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(statusOf(() -> l.acquire(8L, 2L))).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE); // 서버 전체 자리 1개
+        l.release(1L);
+        l.acquire(8L, 2L); // 거절된 쪽이 자리나 매장 표시를 남기지 않았다
+        l.release(2L);
+        l.acquire(9L, 1L);
+    }
+
+    @Test
     void sameStoreTwiceAtOnceIs409AndReleasedAfterwards() {
         AiGenerationLimiter l = new AiGenerationLimiter(2, 20);
         HttpStatus[] inner = new HttpStatus[1];

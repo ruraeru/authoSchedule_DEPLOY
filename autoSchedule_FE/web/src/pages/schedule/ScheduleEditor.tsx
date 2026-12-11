@@ -143,8 +143,13 @@ export default function ScheduleEditor() {
   const regenerate = useMutation({
     mutationFn: () => api.generateSchedule({ periodStart: draft!.periodStart, weeklyHolidayPay: draft!.policy.weeklyHolidayPay, priority: draft!.policy.priority, engine: draft!.engine ?? 'RULE' }),
     onSuccess: (s) => {
-      qc.invalidateQueries({ queryKey: keys.schedules });
       useEditor.setState({ dirty: false }); // 확인 창에서 이미 알렸으니 이동 확인을 또 띄우지 않는다
+      // AI는 서버가 뒤에서 만든다: 목록으로 가서 진행 상황을 본다
+      if ('state' in s) {
+        qc.setQueryData(keys.generation, s);
+        return navigate('/schedules');
+      }
+      qc.invalidateQueries({ queryKey: keys.schedules });
       navigate(`/schedules/${s.id}`);
     },
   });

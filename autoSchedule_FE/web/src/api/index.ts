@@ -1,5 +1,5 @@
 // REST API (PRD §10). Spring Boot 서버(/api)로 요청한다.
-import type { AttendanceMonth, AttendanceRow, CoverRequest, GenerateRequest, Schedule, ScheduleReport, Staff, Store, StoreSummary, Template, User } from '../types';
+import type { AttendanceMonth, AttendanceRow, CoverRequest, GenerateRequest, Generation, Schedule, ScheduleReport, Staff, Store, StoreSummary, Template, User } from '../types';
 import { sortParts } from '../lib/rules';
 import { useAuth } from '../store/auth';
 import { switchStore, useCurrentStore } from '../store/currentStore';
@@ -93,8 +93,11 @@ export const api = {
   createSchedule: (periodStart: string, prefillFixed: boolean): Promise<Schedule> =>
     http('POST', '/schedules', { periodStart, prefillFixed }),
   deleteSchedule: (id: number): Promise<null> => http('DELETE', `/schedules/${id}`),
-  generateSchedule: (req: GenerateRequest): Promise<Schedule> =>
+  /** 규칙 생성은 만든 근무표를, AI 생성은 시작했다는 상태를 돌려준다(뒤에서 계속 만든다) */
+  generateSchedule: (req: GenerateRequest): Promise<Schedule | Generation> =>
     http('POST', '/schedules/generate', req),
+  generation: (): Promise<Generation> => http('GET', '/schedules/generation'),
+  dismissGeneration: (): Promise<void> => http('DELETE', '/schedules/generation'),
 
   /** 알바생이 낸 대타 요청 중 아직 처리하지 않은 것 */
   listCoverRequests: (): Promise<CoverRequest[]> => http('GET', '/cover-requests'),

@@ -1,7 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { keys, useSchedules } from '../api/queries';
+import { keys, useGeneration, useSchedules } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { Badge, Button, buttonClass, Card, QueryState } from '../components/ui';
@@ -11,6 +12,65 @@ import type { Schedule } from '../types';
 const SOURCE = { AI: 'AI 생성', TEMPLATE: '템플릿', MANUAL: '직접 작성' };
 // source는 규칙 생성도 AI로 남는다. engine이 RULE이면 자동 생성
 const sourceLabel = (s: Schedule) => (s.source === 'AI' && s.engine === 'RULE' ? '자동 생성' : SOURCE[s.source]);
+
+/** AI 생성은 서버가 뒤에서 만든다. 만드는 중·완성·실패를 목록 위에 알린다 */
+function GenerationNotice() {
+  const g = useGeneration().data;
+  const qc = useQueryClient();
+  const dismiss = useMutation({ mutationFn: api.dismissGeneration, onSuccess: () => qc.invalidateQueries({ queryKey: keys.generation }) });
+  const done = g?.state === 'DONE';
+  // 완성되면 새 근무표가 목록에 보이게 한다
+  useEffect(() => {
+    if (done) qc.invalidateQueries({ queryKey: keys.schedules });
+  }, [done, qc]);
+  if (!g || g.state === 'NONE' || !g.periodStart) return null;
+  const month = monthLabel(g.periodStart);
+  const close = (
+    <Button size="sm" variant="ghost" onClick={() => dismiss.mutate()} disabled={dismiss.isPending}>
+      닫기
+    </Button>
+  );
+  if (g.state === 'RUNNING')
+    return (
+      <Card className="mb-3">
+      <div role="status" className="flex items-center gap-3 px-6 py-4">
+        <span className="size-2 shrink-0 animate-pulse rounded-full bg-ink" />
+        <div className="flex-1">
+          <div className="text-sm font-medium">AI가 {month} 근무표를 만들고 있어요</div>
+          <div className="text-xs text-muted">
+            <span className="tabular-nums">
+              {Math.floor(g.elapsedSeconds / 60)}:{String(g.elapsedSeconds % 60).padStart(2, '0')}
+            </span>{' '}
+            경과 · 보통 1~3분 걸려요. 다른 화면을 써도 계속 만들어집니다.
+          </div>
+        </div>
+      </div>
+      </Card>
+    );
+  if (g.state === 'FAILED')
+    return (
+      <Card className="mb-3">
+      <div role="alert" className="flex items-center gap-3 px-6 py-4">
+        <div className="flex-1">
+          <div className="text-sm font-medium text-danger">{month} 근무표 AI 생성에 실패했어요</div>
+          <div className="text-xs text-muted">{g.error}</div>
+        </div>
+        <Link to="/schedules/new" className={buttonClass('secondary', 'sm')}>다시 만들기</Link>
+        {close}
+      </div>
+      </Card>
+    );
+  return (
+    <Card className="mb-3">
+      <div role="status" className="flex items-center gap-3 px-6 py-4">
+      <Icon name="check" className="text-success" />
+      <div className="flex-1 text-sm font-medium">AI가 {month} 근무표를 완성했어요</div>
+      <Link to={`/schedules/${g.scheduleId}`} className={buttonClass('secondary', 'sm')}>열기</Link>
+      {close}
+    </div>
+      </Card>
+  );
+}
 
 export default function Schedules() {
   const q = useSchedules();
@@ -37,6 +97,7 @@ export default function Schedules() {
         }
       />
       {remove.error && <p className="mb-3 text-sm text-danger">{remove.error.message}</p>}
+      <GenerationNotice />
       <Card>
         {data.length === 0 && (
           <div className="p-8 text-center">

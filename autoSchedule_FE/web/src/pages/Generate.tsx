@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { keys, useSchedules, useStaff, useStore } from '../api/queries';
@@ -8,16 +8,6 @@ import PageHeader from '../components/PageHeader';
 import { Button, Card, cx, QueryState } from '../components/ui';
 import { addMonths, md, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
 import type { GenerateRequest } from '../types';
-
-const STEPS = ['매장 조건·가능 시간 분석', '직원 출근 시간 배치', '알바생 파트 배치', '근로 규칙 검증·보정'];
-/** 각 단계가 시작되는 진행률(%) */
-const STEP_AT = [0, 25, 55, 80];
-
-/**
- * AI 엔진 전용. shortcut: AI는 한 번에 답을 돌려줘서 실제 진행률을 알 수 없다. 걸린 시간으로 추정한다
- * (실측 1~3분: 60초에 약 60%, 2분에 약 82%, 끝나기 전엔 95%를 넘지 않음). 실제 진행률이 필요하면 스트리밍 응답으로 바꾼다.
- */
-const estimate = (sec: number) => 95 * (1 - Math.exp(-sec / 60));
 
 export function Choice({ active, onClick, title, desc }: { active: boolean; onClick: () => void; title: string; desc: string }) {
   return (
@@ -60,75 +50,26 @@ export default function Generate() {
     priority: 'FAIRNESS',
     engine: 'RULE',
   });
-  const [elapsed, setElapsed] = useState(0);
-
   const gen = useMutation({
     mutationFn: api.generateSchedule,
-    onSuccess: (s) => {
+    onSuccess: (r) => {
+      // AI는 서버가 뒤에서 만든다: 목록으로 가서 진행 상황을 본다
+      if ('state' in r) {
+        qc.setQueryData(keys.generation, r);
+        return navigate('/schedules');
+      }
       qc.invalidateQueries({ queryKey: keys.schedules });
-      navigate(`/schedules/${s.id}`);
+      navigate(`/schedules/${r.id}`);
     },
   });
-
-  useEffect(() => {
-    if (!gen.isPending) return setElapsed(0);
-    const started = Date.now();
-    const t = setInterval(() => setElapsed((Date.now() - started) / 1000), 500);
-    return () => clearInterval(t);
-  }, [gen.isPending]);
-  const pct = estimate(elapsed);
-  const step = STEP_AT.filter((at) => pct >= at).length - 1;
 
   if (!staff || !store || !schedules) return <QueryState queries={[staffQ, storeQ, schedulesQ]} />;
   // 같은 달의 작성 중 근무표는 새 근무표로 바뀐다 (확정된 건 남는다)
   const draft = schedules.find((s) => s.periodStart === req.periodStart && s.status !== 'CONFIRMED');
   const submit = () => (!draft || window.confirm(`${monthLabel(req.periodStart)} 작성 중 근무표(근무 ${draft.shifts.length}건)를 지우고 새로 만들까요?`)) && gen.mutate(req);
-  const fullTime = staff.filter((s) => s.employmentType === 'FULL_TIME');
   const set = (p: Partial<GenerateRequest>) => setReq((r) => ({ ...r, ...p }));
   // 고른 달만의 가능 시간을 낸 알바생 수. 서버가 그 표로 배치한다
   const ownTable = staff.filter((s) => s.employmentType === 'PART_TIME' && s.monthParts?.[req.periodStart.slice(0, 7)]).length;
-
-  // 규칙 기반 생성은 1초 안에 끝나서 긴 대기 화면은 AI일 때만 띄운다
-  if (gen.isPending && gen.variables?.engine === 'AI')
-    return (
-      <Card className="mx-auto mt-10 max-w-md p-8">
-        <h1 className="text-lg font-bold">AI가 근무표를 만들고 있어요</h1>
-        <p className="mt-1 text-sm text-muted">{monthLabel(req.periodStart)} · 직원 {fullTime.length}명 · 알바생 {staff.length - fullTime.length}명 · 보통 1~2분 걸려요</p>
-        <div className="mt-6">
-          <div
-            role="progressbar"
-            aria-label="근무표 생성 진행률(추정)"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.round(pct)}
-            className="h-1.5 overflow-hidden rounded-full bg-brand-subtle"
-          >
-            <div className="h-full rounded-full bg-brand transition-[width] duration-500 ease-out" style={{ width: `${pct}%` }} />
-          </div>
-          <div className="mt-1.5 flex justify-between text-xs text-muted tabular-nums">
-            <span>{Math.round(pct)}%</span>
-            <span>
-              {Math.floor(elapsed / 60)}:{String(Math.floor(elapsed % 60)).padStart(2, '0')} 경과
-            </span>
-          </div>
-        </div>
-        <ol className="mt-6 space-y-3">
-          {STEPS.map((s, i) => (
-            <li key={s} className={cx('flex items-center gap-3 text-sm', i > step && 'text-muted')}>
-              <span
-                className={cx(
-                  'grid size-6 place-items-center rounded-full text-xs',
-                  i < step ? 'bg-brand-subtle text-ink' : i === step ? 'animate-pulse bg-ink text-white' : 'border-[1.5px] border-line-strong',
-                )}
-              >
-                {i < step ? <Icon name="check" size={14} /> : i === step ? <span className="size-1.5 rounded-full bg-white" /> : null}
-              </span>
-              {s}
-            </li>
-          ))}
-        </ol>
-      </Card>
-    );
 
   return (
     <div className="max-w-3xl">
@@ -162,7 +103,7 @@ export default function Generate() {
           <input type="checkbox" className="mt-0.5 size-4 accent-brand" checked={req.engine === 'AI'} onChange={(e) => set({ engine: e.target.checked ? 'AI' : 'RULE' })} />
           <span>
             <span className="block font-medium">AI로 생성 (선택)</span>
-            <span className="block text-xs text-muted">몇 분 걸리고 실패할 수 있어요. 구성원 이름은 빼고 번호로만 전달합니다.</span>
+            <span className="block text-xs text-muted">몇 분 걸리고 실패할 수 있어요. 만드는 동안 다른 화면을 써도 되고, 근무표 목록에서 진행 상황을 볼 수 있어요. 구성원 이름은 빼고 번호로만 전달합니다.</span>
           </span>
         </label>
         {gen.error && <p role="alert" className="text-sm text-danger">생성 실패: {gen.error.message}</p>}
