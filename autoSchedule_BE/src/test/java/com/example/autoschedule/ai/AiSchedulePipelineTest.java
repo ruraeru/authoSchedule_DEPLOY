@@ -132,8 +132,8 @@ class AiSchedulePipelineTest {
     void stopsCorrectingWhenBudgetIsSpent() {
         FakeClient client = new FakeClient(UNKNOWN_STAFF);
         client.callMillis = 100_000;
-        var r = new AiSchedulePipeline(client, JsonMapper.builder().build(), 150_000, () -> client.now).run(ctx());
-        assertThat(client.calls).isEqualTo(2); // 0s -> 100s (under budget, correct once) -> 200s (stop)
+        var r = new AiSchedulePipeline(client, JsonMapper.builder().build(), 200_000, () -> client.now).run(ctx());
+        assertThat(client.calls).isEqualTo(2); // 0s -> 100s (100s left >= 90s, correct once) -> 200s (stop)
         assertThat(r.corrections()).isEqualTo(1);
         assertThat(r.lines()).hasSize(1);
         assertThat(r.removedCount()).isEqualTo(1);

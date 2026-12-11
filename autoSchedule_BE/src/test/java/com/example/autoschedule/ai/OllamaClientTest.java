@@ -48,7 +48,9 @@ class OllamaClientTest {
     void decodesKoreanAsUtf8WithoutCharset() throws Exception {
         String line = "{\"message\":{\"content\":\"{\\\"notes\\\":\\\"주 15시간 이내로 배치했습니다\\\"}\"},\"done\":true}\n";
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        String[] sent = new String[1];
         server.createContext("/api/chat", ex -> {
+            sent[0] = new String(ex.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             byte[] bytes = line.getBytes(StandardCharsets.UTF_8);
             ex.getResponseHeaders().set("Content-Type", "application/x-ndjson");
             ex.sendResponseHeaders(200, bytes.length);
@@ -59,9 +61,11 @@ class OllamaClientTest {
         server.start();
         try {
             OllamaClient client = new OllamaClient(mapper, "http://127.0.0.1:" + server.getAddress().getPort(),
-                    "m", "", 1024, 10);
+                    "m", "", 10);
             assertThat(client.generate("sys", List.of(ScheduleAiClient.Turn.user("u")), AiPromptBuilder.responseSchema()))
                     .isEqualTo("{\"notes\":\"주 15시간 이내로 배치했습니다\"}");
+            // 요청마다 같은 값이 나가야 서버가 모델을 다시 올리지 않는다
+            assertThat(sent[0]).contains("\"think\":false", "\"stream\":false", "\"num_ctx\":8192", "\"keep_alive\":-1");
         } finally {
             server.stop(0);
         }
