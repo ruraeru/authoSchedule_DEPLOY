@@ -139,12 +139,16 @@ public class OllamaClient implements ScheduleAiClient {
             if (Boolean.TRUE.equals(chunk.done())) reason = chunk.doneReason();
         }
         if (reason != null && !"stop".equals(reason)) {
-            log.warn("LLM finished with done_reason={} length={}", reason, content.length()); // length 면 잘린 응답
+            log.warn("LLM finished with done_reason={} length={}", reason, content.length());
         }
         if (content.isEmpty() || content.toString().isBlank()) {
             throw new ApiException(HttpStatus.BAD_GATEWAY, "AI가 빈 응답을 보냈습니다. (done_reason " + (reason == null ? "없음" : reason) + ")");
         }
-        // JSON 이 아니면(잘림 등) 파이프라인이 파싱 실패로 보고 보정 요청을 한다
+        // 문맥 한도(num_ctx)에 걸려 끊긴 답은 JSON 이 깨져 있다. 같은 대화로 다시 물어도 또 끊기므로 재요청하지 않게 바로 알린다
+        if ("length".equals(reason)) {
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "AI 응답이 너무 길어 중간에 끊겼습니다. 구성원이 많으면 AI 대신 자동 생성을 쓰세요.");
+        }
+        // JSON 이 아니면 파이프라인이 파싱 실패로 보고 한 번 다시 묻는다
         return content.toString();
     }
 

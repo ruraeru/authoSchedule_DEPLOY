@@ -71,8 +71,18 @@ public class AiSchedulePipeline {
 
         int calls = 0;
         int corrections = 0;
+        Checked lastChecked = null;
+        AiOutput lastOut = null;
         while (true) {
-            Parsed parsed = callAndParse(turns, t0);
+            Parsed parsed;
+            try {
+                parsed = callAndParse(turns, t0);
+            } catch (ApiException e) {
+                if (lastChecked == null) throw e; // 첫 답도 못 받았다
+                // 보정 요청만 실패했다(답이 끊김·시간 초과 등): 전체를 버리지 않고 앞선 답에서 위반 줄만 뺀다
+                log.warn("AI correction {} failed, keeping the previous answer: {}", corrections, e.getMessage());
+                return settle(ctx, lastChecked, lastOut, calls + 1, corrections, t0);
+            }
             calls += parsed.calls;
             AiOutput out = parsed.output;
 
@@ -90,27 +100,35 @@ public class AiSchedulePipeline {
                 return new Result(checked.lines, out.notes(), unfilled, 0, calls, corrections);
             }
             if (corrections >= MAX_CORRECTIONS || !canStartCall(t0)) {
-                List<AcceptedLine> kept = new ArrayList<>(checked.lines);
-                checked.violations.forEach(v -> log.warn("AI line rejected: storeId={} month={} reason={}",
-                        ctx.storeId(), ctx.month(), v));
-                int removed = dropUntilValid(ctx, kept);
-                List<ShiftValidator.Violation> left = collectViolations(ctx, kept);
-                if (!left.isEmpty()) { // 위 루프가 풀지 못한 위반(blockIds 없음 등)은 하드 제약을 어긴 채 저장하지 않는다
-                    left.forEach(v -> log.warn("AI schedule violation remains: storeId={} month={} reason={}",
-                            ctx.storeId(), ctx.month(), v.message()));
-                    throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
-                            "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
-                }
-                log.warn("AI schedule still violating after {} corrections; dropped {} lines. promptVersion={} ms={}",
-                        corrections, removed + checked.violations.size(), AiPromptBuilder.PROMPT_VERSION,
-                        clock.getAsLong() - t0);
-                return new Result(kept, out.notes(), unfilled, removed + checked.violations.size(), calls, corrections);
+                return settle(ctx, checked, out, calls, corrections, t0);
             }
             log.info("AI schedule has {} violations; requesting correction {}", all.size(), corrections + 1);
             turns.add(Turn.model(parsed.raw));
             turns.add(Turn.user(AiPromptBuilder.correctionMessage(all)));
             corrections++;
+            lastChecked = checked;
+            lastOut = out;
         }
+    }
+
+    /** 더 고쳐 달라고 하지 않고 끝낸다: 규칙을 어긴 줄을 빼고 남은 근무로 결과를 만든다. */
+    private Result settle(AiContext ctx, Checked checked, AiOutput out, int calls, int corrections, long t0) {
+        List<AcceptedLine> kept = new ArrayList<>(checked.lines);
+        checked.violations.forEach(v -> log.warn("AI line rejected: storeId={} month={} reason={}",
+                ctx.storeId(), ctx.month(), v));
+        int removed = dropUntilValid(ctx, kept);
+        List<ShiftValidator.Violation> left = collectViolations(ctx, kept);
+        if (!left.isEmpty()) { // 위 루프가 풀지 못한 위반(blockIds 없음 등)은 하드 제약을 어긴 채 저장하지 않는다
+            left.forEach(v -> log.warn("AI schedule violation remains: storeId={} month={} reason={}",
+                    ctx.storeId(), ctx.month(), v.message()));
+            throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
+        }
+        log.warn("AI schedule still violating after {} corrections; dropped {} lines of {}. promptVersion={} ms={}",
+                corrections, removed + checked.violations.size(), kept.size() + removed + checked.violations.size(),
+                AiPromptBuilder.PROMPT_VERSION, clock.getAsLong() - t0);
+        int unfilled = out.unfilled() == null ? 0 : out.unfilled().size();
+        return new Result(kept, out.notes(), unfilled, removed + checked.violations.size(), calls, corrections);
     }
 
     // ---------------------------------------------------------------- 호출 + 파싱 (형식 오류는 1회 재요청)
