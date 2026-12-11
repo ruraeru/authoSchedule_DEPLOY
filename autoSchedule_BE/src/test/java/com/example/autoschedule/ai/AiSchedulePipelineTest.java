@@ -5,6 +5,8 @@ import com.example.autoschedule.ai.AiContext.StaffInfo;
 import com.example.autoschedule.entity.Schedule;
 import com.example.autoschedule.entity.Store;
 import com.example.autoschedule.entity.Weekday;
+import com.example.autoschedule.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -89,6 +91,32 @@ class AiSchedulePipelineTest {
         assertThat(r.lines()).hasSize(1);
         assertThat(r.corrections()).isEqualTo(1);
         assertThat(r.removedCount()).isZero();
+    }
+
+    @Test
+    void failedCorrectionKeepsTheFirstAnswerWithoutItsBadLines() {
+        // 보정 요청의 답이 끊기면(클라이언트가 던진다) 전체를 실패시키지 않는다
+        FakeClient client = new FakeClient(UNKNOWN_STAFF) {
+            @Override
+            public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema) {
+                if (calls >= 1) throw new ApiException(HttpStatus.BAD_GATEWAY, "끊김");
+                return super.generate(systemPrompt, turns, responseSchema);
+            }
+        };
+        var r = pipeline(client).run(ctx());
+        assertThat(r.lines()).hasSize(1);
+        assertThat(r.removedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void failedFirstCallStillFails() {
+        FakeClient client = new FakeClient(VALID) {
+            @Override
+            public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema) {
+                throw new ApiException(HttpStatus.BAD_GATEWAY, "끊김");
+            }
+        };
+        assertThatThrownBy(() -> pipeline(client).run(ctx())).isInstanceOf(ApiException.class);
     }
 
     @Test

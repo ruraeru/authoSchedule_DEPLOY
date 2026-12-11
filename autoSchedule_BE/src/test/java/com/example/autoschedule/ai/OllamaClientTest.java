@@ -73,6 +73,10 @@ class OllamaClientTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("model not found");
         assertThatThrownBy(() -> OllamaClient.joinStream("{\"done\":true,\"done_reason\":\"length\"}\n", mapper))
                 .isInstanceOf(ApiException.class).hasMessageContaining("length");
+        // 내용이 있어도 문맥 한도에서 끊긴 답은 돌려주지 않는다
+        assertThatThrownBy(() -> OllamaClient.joinStream(
+                "{\"message\":{\"content\":\"{\\\"shifts\\\":[\"},\"done\":true,\"done_reason\":\"length\"}\n", mapper))
+                .isInstanceOf(ApiException.class).hasMessageContaining("끊겼습니다");
         assertThatThrownBy(() -> OllamaClient.joinStream("not json\n", mapper))
                 .isInstanceOf(ApiException.class);
     }
