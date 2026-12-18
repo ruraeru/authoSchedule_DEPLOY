@@ -30,6 +30,32 @@ public class ScheduleReportDto {
         private int minimumWage;
         /** 시급이 법정 최저시급 미만인 구성원. 없으면 빈 목록 */
         private List<BelowMinimum> belowMinimumWage;
+        /** 이번 달 행이 있는데 공제 방식이 NONE 인 구성원(공제를 정했는지 확인용). 없으면 빈 목록 */
+        private List<Person> deductionUnset;
+    }
+
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Person {
+        private Long workerId;
+        private String name;
+    }
+
+    /** 공제액(원, 각 항목 10원 미만 절사). NONE 이면 모두 0 */
+    @Getter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class Deductions {
+        private long incomeTax;
+        private long localIncomeTax;
+        private long nationalPension;
+        private long healthInsurance;
+        private long longTermCare;
+        private long employmentInsurance;
+        private long total;
     }
 
     @Getter
@@ -59,6 +85,10 @@ public class ScheduleReportDto {
         /** 주 15시간 이상 배치된 알바생 수(이 달에 귀속되는 주 기준) */
         private int holidayPayTargetCount;
         private List<Target> holidayPayTargets;
+        /** 사람별 공제 합계의 합 */
+        private long totalDeductions;
+        /** totalLaborCost - totalDeductions */
+        private long totalNetPay;
     }
 
     @Getter
@@ -93,6 +123,10 @@ public class ScheduleReportDto {
         private long overtimePremium;
         private long nightPremium;
         private long totalPay;
+        private Worker.DeductionType deductionType;
+        private Deductions deductions;
+        /** totalPay - deductions.total */
+        private long netPay;
         private List<WeekRow> weeks;
     }
 

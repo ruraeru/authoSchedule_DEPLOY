@@ -3,14 +3,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { useParams } from 'react-router-dom';
 import { ApiError } from '../api/errors';
-import { EXPIRED, portal, session, type PortalChange, type PortalCover, type PortalMe, type PortalName, type PortalSchedules, type PortalSession } from '../api/portal';
+import { EXPIRED, portal, session, type PortalChange, type PortalCover, type PortalMe, type PortalName, type PortalPayslip, type PortalSchedules, type PortalSession } from '../api/portal';
 import Icon from '../components/Icon';
 import { Badge, Button, Card, cx, inputBase, inputClass, QueryState } from '../components/ui';
+import { DEDUCTION_LABELS } from '../lib/payroll';
 import { sortShifts } from '../lib/rules';
 import { rangeText } from '../lib/shiftTime';
-import { addMonths, datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, monthOf, ymd } from '../lib/time';
+import { addMonths, datesBetween, DAY_LABELS, dayLabel, monthEnd, monthLabel, monthOf, won, ymd } from '../lib/time';
 
-type Tab = 'mine' | 'all' | 'avail';
+type Tab = 'mine' | 'all' | 'avail' | 'pay';
 const DISCARD = '제출하지 않은 변경이 있습니다. 버리고 넘어갈까요?';
 
 /** ui.tsx 의 Segmented 와 같은 모양인데 휴대폰에서 누르기 좋게 44px 이다. tabs 면 탭 목록(좌우 화살표로 이동) */
@@ -173,6 +174,7 @@ const TABS: { value: Tab; label: string }[] = [
   { value: 'mine', label: '내 근무' },
   { value: 'all', label: '전체 근무표' },
   { value: 'avail', label: '가능 시간' },
+  { value: 'pay', label: '급여 명세서' },
 ];
 
 function Home({ code, sess, onGone }: { code: string; sess: PortalSession; onGone: () => void }) {
@@ -198,6 +200,8 @@ function Home({ code, sess, onGone }: { code: string; sess: PortalSession; onGon
         {tab === 'mine' && !!schedules.data?.changes?.length && <Changes changes={schedules.data.changes} />}
         {tab === 'avail' ? (
           me.data ? <Availability code={code} me={me.data} dirtyRef={dirty} /> : <QueryState queries={[me]} />
+        ) : tab === 'pay' ? (
+          <Payslips code={code} />
         ) : !schedules.data ? (
           <QueryState queries={[schedules]} />
         ) : !schedules.data.months.length ? (
@@ -422,6 +426,82 @@ function All({ data, staffId }: { data: PortalSchedules; staffId: number }) {
         );
       })}
     </div>
+  );
+}
+
+/** 공제 방식별로 보여줄 공제 항목. 금액은 서버 값이다 */
+const DEDUCTION_ITEMS: Record<'BUSINESS_3_3' | 'INSURANCE_4', [keyof NonNullable<PortalPayslip['deductions']>, string][]> = {
+  BUSINESS_3_3: [['incomeTax', '소득세'], ['localIncomeTax', '지방소득세']],
+  INSURANCE_4: [['nationalPension', '국민연금'], ['healthInsurance', '건강보험'], ['longTermCare', '장기요양'], ['employmentInsurance', '고용보험']],
+};
+
+/** 급여 명세서 탭: 확정된 근무표가 있는 달을 골라 지급·공제·실지급액을 본다 */
+function Payslips({ code }: { code: string }) {
+  const months = useQuery({ queryKey: ['portal', code, 'payslips'], queryFn: () => portal.payslipMonths(code), retry: false });
+  const [picked, setPicked] = useState<string>();
+  const list = months.data?.months ?? [];
+  const ym = picked && list.includes(picked) ? picked : list[0];
+  const slip = useQuery({ queryKey: ['portal', code, 'payslips', ym], queryFn: () => portal.payslip(code, ym!), enabled: !!ym, retry: false });
+  if (!months.data) return <QueryState queries={[months]} />;
+  if (!list.length) return <Card className="p-6 text-sm text-muted">확정된 근무표에 내 근무가 아직 없습니다. 사장님이 확정하면 여기에 나옵니다.</Card>;
+  return (
+    <div className="space-y-3">
+      {list.length > 1 && <Chips value={ym!} onChange={setPicked} options={list.map((m) => ({ value: m, label: monthLabel(`${m}-01`) }))} />}
+      {slip.data ? <Payslip p={slip.data} /> : <QueryState queries={[slip]} />}
+    </div>
+  );
+}
+
+function Payslip({ p }: { p: PortalPayslip }) {
+  const type = p.deductionType ?? 'NONE';
+  const items = type === 'NONE' ? [] : DEDUCTION_ITEMS[type];
+  const head = (t: string) => <div className="border-b border-line px-4 py-2 text-caption font-medium">{t}</div>;
+  return (
+    <>
+      <Card>
+        <div className="px-4 py-3">
+          <div className="text-caption text-muted">
+            {monthLabel(`${p.month}-01`)} · {[p.storeName, p.branch].filter(Boolean).join(' ')}
+          </div>
+          <div className="mt-1 text-caption text-muted">{p.name} 님 실지급액</div>
+          <div className="text-title font-bold tabular-nums">{won(p.netPay ?? p.totalPay)}</div>
+        </div>
+      </Card>
+      <Card>
+        {head('근무')}
+        <ul className="divide-y divide-line">
+          <Row left="시급" right={won(p.hourlyWage)} />
+          <Row left="근무일수" right={`${p.workDays}일`} />
+          <Row left="근무시간" right={`${Math.round(p.workHours * 100) / 100}시간`} />
+        </ul>
+      </Card>
+      <Card>
+        {head('지급 항목')}
+        <ul className="divide-y divide-line">
+          <Row left="기본급" right={won(p.basePay)} />
+          <Row left="주휴수당" right={won(p.weeklyHolidayPay)} />
+          {p.overtimePremium > 0 && <Row left="연장 가산" right={won(p.overtimePremium)} />}
+          {p.nightPremium > 0 && <Row left="야간 가산" right={won(p.nightPremium)} />}
+          <Row strong left="지급 합계" right={won(p.totalPay)} />
+        </ul>
+      </Card>
+      <Card>
+        {head(`공제 항목 · ${DEDUCTION_LABELS[type]}`)}
+        {type === 'NONE' ? (
+          <p className="px-4 py-3 text-sm text-muted">공제 없음(사장님이 공제 방식을 정하지 않았어요)</p>
+        ) : (
+          <ul className="divide-y divide-line">
+            {items.map(([k, label]) => (
+              <Row key={k} left={label} right={won(p.deductions?.[k] ?? 0)} />
+            ))}
+            <Row strong left="공제 합계" right={won(p.deductions?.total ?? 0)} />
+          </ul>
+        )}
+      </Card>
+      {(p.notes ?? []).map((n) => (
+        <p key={n} className="px-1 text-micro text-muted">{n}</p>
+      ))}
+    </>
   );
 }
 

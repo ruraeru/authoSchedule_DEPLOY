@@ -35,4 +35,26 @@ public record LaborRules(LocalDate effectiveFrom, int minimumWage, int weeklyHol
     public static LaborRules forMonth(YearMonth month) {
         return on(month.atDay(1));
     }
+
+    // ---------------------------------------------------------------- 4대보험 근로자 부담 요율 (연도별)
+
+    /**
+     * 그 해 4대보험 근로자 부담 요율. 요율은 백만분율(ppm, 1% = 10_000)로 두어 정수로 계산한다.
+     * 장기요양은 건강보험료에 곱하는 비율이다.
+     */
+    public record InsuranceRates(int year, int nationalPensionPpm, int healthInsurancePpm,
+                                 int longTermCareOfHealthPpm, int employmentInsurancePpm) {}
+
+    /** 연도 오름차순 */
+    private static final List<InsuranceRates> INSURANCE = List.of(
+            new InsuranceRates(2026, 47_500, 35_950, 131_400, 9_000));
+
+    /** 그 해 요율. 그 해가 표에 없으면 그 해 이전의 가장 최근 연도(그것도 없으면 첫 줄)를 쓴다. */
+    public static InsuranceRates insuranceRates(int year) {
+        InsuranceRates found = INSURANCE.get(0);
+        for (InsuranceRates r : INSURANCE) {
+            if (r.year() <= year) found = r;
+        }
+        return found;
+    }
 }

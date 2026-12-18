@@ -29,12 +29,33 @@ describe('payrollCsv', () => {
 
   it('머리 줄과 숫자: 원은 정수, 시간은 소수 둘째 자리까지, 천 단위 쉼표 없음', () => {
     const csv = payrollCsv(report([worker({ workHours: 20.333333, leaveHours: 8, employmentType: 'FULL_TIME' })]));
-    expect(lines(csv)[0]).toBe('이름,고용 형태,시급,근무일수,근무시간,연차시간,기본급,주휴수당,연장 가산,야간 가산,합계');
-    expect(lines(csv)[1]).toBe('김알바,직원,10700,5,20.33,8,214000,42800,0,0,256800');
+    expect(lines(csv)[0]).toBe('이름,고용 형태,시급,근무일수,근무시간,연차시간,기본급,주휴수당,연장 가산,야간 가산,합계,공제 방식,소득세,지방소득세,국민연금,건강보험,장기요양,고용보험,공제 합계,실지급액');
+    // 옛 백엔드 응답(공제 칸 없음)은 공제 열을 비운다
+    expect(lines(csv)[1]).toBe('김알바,직원,10700,5,20.33,8,214000,42800,0,0,256800,,,,,,,,,');
   });
 
   it('합계 줄은 서버 summary 값이다', () => {
-    expect(lines(payrollCsv(report([worker({})])))[2]).toBe('합계,,,,1234.5,,1234567,42800,0,5350,1282717');
+    expect(lines(payrollCsv(report([worker({})])))[2]).toBe('합계,,,,1234.5,,1234567,42800,0,5350,1282717,,,,,,,,,');
+  });
+
+  it('공제 열: 방식 이름과 서버 공제·실지급액을 옮기고, 합계 줄은 summary 공제 합계·실지급 합계만 채운다', () => {
+    const r = report([
+      worker({
+        deductionType: 'BUSINESS_3_3', netPay: 248330,
+        deductions: { incomeTax: 7700, localIncomeTax: 770, nationalPension: 0, healthInsurance: 0, longTermCare: 0, employmentInsurance: 0, total: 8470 },
+      }),
+      worker({
+        workerId: 2, name: '박직원', deductionType: 'INSURANCE_4', netPay: 232510,
+        deductions: { incomeTax: 0, localIncomeTax: 0, nationalPension: 12190, healthInsurance: 9230, longTermCare: 1210, employmentInsurance: 2310, total: 24940 },
+      }),
+      worker({ workerId: 3, name: '이없음', deductionType: 'NONE', netPay: 256800, deductions: { incomeTax: 0, localIncomeTax: 0, nationalPension: 0, healthInsurance: 0, longTermCare: 0, employmentInsurance: 0, total: 0 } }),
+    ]);
+    r.summary = { ...r.summary, totalDeductions: 33410, totalNetPay: 737640 };
+    const l = lines(payrollCsv(r));
+    expect(l[1]).toBe('김알바,알바생,10700,5,20,0,214000,42800,0,0,256800,3.3% 사업소득,7700,770,0,0,0,0,8470,248330');
+    expect(l[2]).toBe('박직원,알바생,10700,5,20,0,214000,42800,0,0,256800,4대보험,0,0,12190,9230,1210,2310,24940,232510');
+    expect(l[3]).toBe('이없음,알바생,10700,5,20,0,214000,42800,0,0,256800,없음,0,0,0,0,0,0,0,256800');
+    expect(l[4]).toBe('합계,,,,1234.5,,1234567,42800,0,5350,1282717,,,,,,,,33410,737640');
   });
 
   it('쉼표·따옴표·줄바꿈이 든 이름은 따옴표로 감싼다', () => {

@@ -60,6 +60,18 @@ public class WorkerPortalController {
         return portal.schedules(code, token(auth));
     }
 
+    @GetMapping("/me/payslips")
+    public WorkerPortalDto.PayslipMonths payslipMonths(@PathVariable String code,
+                                                       @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+        return portal.payslipMonths(code, token(auth));
+    }
+
+    @GetMapping("/me/payslips/{month}")
+    public WorkerPortalDto.Payslip payslip(@PathVariable String code, @PathVariable String month,
+                                           @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth) {
+        return portal.payslip(code, token(auth), month);
+    }
+
     @PostMapping("/cover-requests")
     public CoverRequestDto.Mine requestCover(@PathVariable String code,
                                              @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String auth,

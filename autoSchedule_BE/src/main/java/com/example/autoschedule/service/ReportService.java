@@ -40,7 +40,12 @@ public class ReportService {
                 .orElseThrow(() -> ApiException.notFound("매장 정보를 찾을 수 없습니다."));
         Schedule schedule = scheduleRepository.findByIdAndStoreId(scheduleId, store.getId())
                 .orElseThrow(() -> ApiException.notFound("근무표를 찾을 수 없습니다."));
+        return report(store, schedule);
+    }
 
+    /** 매장·근무표를 이미 찾은 곳(사장님 리포트, 알바생 급여 명세서)이 함께 쓰는 리포트 계산 */
+    @Transactional(readOnly = true)
+    public ScheduleReportDto.Response report(Store store, Schedule schedule) {
         List<Worker> workers = workerRepository.findByStoreIdOrderById(store.getId());
         Computed c = compute(store, schedule, workers, repoNeighbors(store));
         LaborCostCalculator.Result r = c.result();
@@ -49,9 +54,18 @@ public class ReportService {
         workers.forEach(w -> byId.put(w.getId(), w));
         List<WorkerRow> rows = new ArrayList<>();
         List<Target> targets = new ArrayList<>();
+        List<Person> deductionUnset = new ArrayList<>();
+        long totalDeductions = 0;
+        boolean insured = false;
         for (LaborCostCalculator.WorkerResult wr : r.workers()) {
             if (wr.workMinutes() == 0 && wr.leaveMinutes() == 0 && wr.weeks().isEmpty()) continue; // 이번 달 배치 없음
             Worker w = byId.get(wr.worker().id());
+            Deductions d = DeductionCalculator.calculate(w.getDeductionType(), wr.total(), c.month());
+            totalDeductions += d.getTotal();
+            if (w.getDeductionType() == Worker.DeductionType.NONE) {
+                deductionUnset.add(Person.builder().workerId(w.getId()).name(w.getName()).build());
+            }
+            insured |= w.getDeductionType() == Worker.DeductionType.INSURANCE_4;
             rows.add(WorkerRow.builder()
                     .workerId(w.getId()).name(w.getName()).employmentType(w.getEmploymentType())
                     .hourlyWage(wr.worker().hourlyWage()).workDays(wr.workDays())
@@ -59,6 +73,7 @@ public class ReportService {
                     .overtimeHours(hours(wr.overtimeMinutes())).nightHours(hours(wr.nightMinutes()))
                     .basePay(wr.basePay()).weeklyHolidayPay(wr.weeklyHolidayPay())
                     .overtimePremium(wr.overtimePremium()).nightPremium(wr.nightPremium()).totalPay(wr.total())
+                    .deductionType(w.getDeductionType()).deductions(d).netPay(wr.total() - d.getTotal())
                     .weeks(wr.weeks().stream().map(l -> WeekRow.builder()
                             .weekStart(l.weekStart().toString()).workHours(hours(l.workMinutes()))
                             .holidayPayEligible(l.eligible()).countedInThisMonth(l.countedInMonth()).build()).toList())
@@ -74,6 +89,12 @@ public class ReportService {
                 .map(w -> BelowMinimum.builder().workerId(w.getId()).name(w.getName()).hourlyWage(w.getHourlyWage()).build())
                 .toList();
 
+        List<String> warnings = new ArrayList<>(c.warnings());
+        if (insured) {
+            warnings.add("4대보험은 " + LaborRules.insuranceRates(c.month().getYear()).year()
+                    + "년 근로자 부담 요율로 계산했고 근로소득세(간이세액)는 빠져 있습니다.");
+        }
+
         return ScheduleReportDto.Response.builder()
                 .scheduleId(schedule.getId())
                 .month(schedule.getTargetYearMonth())
@@ -84,11 +105,13 @@ public class ReportService {
                         .basePay(r.basePay()).weeklyHolidayPay(r.weeklyHolidayPay())
                         .overtimePremium(r.overtimePremium()).nightPremium(r.nightPremium())
                         .totalLaborCost(r.total())
-                        .holidayPayTargetCount(r.holidayPayTargetCount()).holidayPayTargets(targets).build())
+                        .holidayPayTargetCount(r.holidayPayTargetCount()).holidayPayTargets(targets)
+                        .totalDeductions(totalDeductions).totalNetPay(r.total() - totalDeductions).build())
                 .workers(rows)
-                .warnings(c.warnings())
+                .warnings(warnings)
                 .minimumWage(minimumWage)
                 .belowMinimumWage(below)
+                .deductionUnset(deductionUnset)
                 .build();
     }
 

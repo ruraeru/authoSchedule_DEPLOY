@@ -225,6 +225,7 @@ public class StaffService {
         worker.setHourlyWage(r.hourlyWage());
         worker.setPhone(blankToNull(r.phone()));
         worker.setMinor(Boolean.TRUE.equals(r.isMinor()));
+        if (r.deductionType() != null) worker.setDeductionType(r.deductionType()); // 새 구성원은 엔티티 기본값 NONE
         // 직원은 계약 주 근로시간, 알바생은 희망 주간 근무시간만 쓴다.
         worker.setContractWeeklyHours(partTime ? null : r.contractWeeklyHours());
         Integer min = null;
@@ -419,7 +420,7 @@ public class StaffService {
                 w.getPinHash() != null,
                 w.getAvailabilitySubmittedAt() == null ? null : w.getAvailabilitySubmittedAt().toString(),
                 w.getRetiredAt() == null ? null : w.getRetiredAt().toString(),
-                monthParts);
+                monthParts, w.getDeductionType());
     }
 
     /** 휴무 요청 날짜 문자열을 검사해 중복 없이 돌려준다. 없으면 빈 집합. */

@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -21,6 +23,9 @@ import java.util.Set;
 public class Worker {
 
     public enum EmploymentType { FULL_TIME, PART_TIME }
+
+    /** 급여 공제 방식. NONE 은 사장님이 아직 정하지 않았다는 뜻이다(공제 0). */
+    public enum DeductionType { NONE, BUSINESS_3_3, INSURANCE_4 }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -45,6 +50,12 @@ public class Worker {
 
     @Column(length = 20)
     private String phone;
+
+    /** 공제 방식. 컬럼은 varchar(20)(V9): MySQL 에서 @Enumerated 기본 매핑(ENUM)으로 검증되지 않도록 VARCHAR 로 고정한다 */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "deduction_type", nullable = false, length = 20)
+    private DeductionType deductionType = DeductionType.NONE;
 
     /** 연소근로자(만 18세 미만) */
     @Column(name = "is_minor")

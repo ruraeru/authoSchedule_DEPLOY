@@ -32,6 +32,22 @@ export interface Staff {
   availabilitySubmittedAt?: string | null;
   /** 퇴사 처리한 날(YYYY-MM-DD). 재직 중이면 null. 퇴사자는 지난 근무표에만 나온다 */
   retiredAt?: string | null;
+  /** 급여 공제 방식. 빼고 보내면 생성은 NONE, 수정은 서버 값 유지. 옛 백엔드에는 없다 */
+  deductionType?: DeductionType;
+}
+
+/** NONE = 공제 안 함, BUSINESS_3_3 = 사업소득 3.3%, INSURANCE_4 = 4대보험(근로자 부담분) */
+export type DeductionType = 'NONE' | 'BUSINESS_3_3' | 'INSURANCE_4';
+
+/** 서버가 계산한 공제(원, 10원 미만 절사). 프론트는 계산하지 않는다 */
+export interface Deductions {
+  incomeTax: number;
+  localIncomeTax: number;
+  nationalPension: number;
+  healthInsurance: number;
+  longTermCare: number;
+  employmentInsurance: number;
+  total: number;
 }
 
 export type PartTone = 'open' | 'middle' | 'close';
@@ -191,7 +207,12 @@ export interface ScheduleReport {
   belowMinimumWage?: { workerId: number; name: string; hourlyWage: number }[];
   summary: ScheduleTotals & {
     holidayPayTargets: { workerId: number; name: string; qualifyingWeeks: number }[];
+    /** 공제 합계·실지급 합계. 옛 백엔드에는 없다 */
+    totalDeductions?: number;
+    totalNetPay?: number;
   };
+  /** 이번 달 줄이 있는데 공제 방식이 NONE인 사람. 옛 백엔드에는 없다 */
+  deductionUnset?: { workerId: number; name: string }[];
   /** 사람별 줄. summary와 같은 계산에서 나와 더하면 summary와 같다. 그 근무표에 근무가 남은 퇴사자도 들어 있다 */
   workers: ReportWorker[];
   warnings: string[];
@@ -213,6 +234,10 @@ export interface ReportWorker {
   overtimePremium: number;
   nightPremium: number;
   totalPay: number;
+  /** 공제 방식·공제·실지급액. 옛 백엔드에는 없다 */
+  deductionType?: DeductionType;
+  deductions?: Deductions;
+  netPay?: number;
 }
 
 /** 출퇴근 기록 한 줄 = 계획된 근무 하나(기록이 없으면 id·시각이 null) 또는 근무표에 없는 기록(shiftId null). 계산은 서버가 한다 */
