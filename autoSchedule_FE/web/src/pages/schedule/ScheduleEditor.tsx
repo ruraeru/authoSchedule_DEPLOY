@@ -327,7 +327,7 @@ export default function ScheduleEditor() {
       </div>
 
       {/* 옆 패널(집계·리포트·작업)은 일간 보기에서도 보인다 */}
-      <div className="grid gap-4 min-[1760px]:grid-cols-[1fr_320px]">
+      <div className="grid grid-cols-1 gap-4 min-[1760px]:grid-cols-[1fr_320px]">
         {view === 'day' ? (
           <div className="min-w-0">
           <DayView schedule={draft} staff={staff} store={store} problems={problems} dates={dates} date={date} short={shortDates} onDate={(d) => setView('day', d)} onOpen={setDialog} />

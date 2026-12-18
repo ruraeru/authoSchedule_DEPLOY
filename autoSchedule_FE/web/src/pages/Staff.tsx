@@ -79,7 +79,7 @@ export default function StaffPage() {
         />
       </div>
 
-      <div className={cx('grid items-start gap-4', editing && 'xl:grid-cols-[1fr_420px]')}>
+      <div className={cx('grid grid-cols-1 items-start gap-4', editing && 'xl:grid-cols-[1fr_420px]')}>
         <Card className="overflow-x-auto">
           <table className="w-full text-sm sm:min-w-[720px]">
             <thead className="border-b border-line text-left text-xs text-muted">
@@ -87,7 +87,7 @@ export default function StaffPage() {
                 <th className="px-4 py-3 font-normal">이름</th>
                 <th className="px-4 py-3 font-normal">고용 형태</th>
                 <th className="hidden px-4 py-3 text-right font-normal sm:table-cell">시급</th>
-                <th className="px-4 py-3 font-normal">가능 시간</th>
+                <th className="whitespace-nowrap px-4 py-3 font-normal">가능 시간</th>
                 <th className="hidden px-4 py-3 font-normal sm:table-cell">연락처</th>
               </tr>
             </thead>
@@ -97,9 +97,12 @@ export default function StaffPage() {
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-2.5">
                       <Avatar name={s.name} id={s.id} />
-                      <span className="font-medium">{s.name}</span>
-                      {s.isMinor && <Badge>연소자</Badge>}
-                      {s.retiredAt && <Badge>퇴사 {md(s.retiredAt)}</Badge>}
+                      {/* 좁은 화면에서 이름이 글자마다 꺾이지 않게: 이름은 한 줄, 배지만 다음 줄로 */}
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="whitespace-nowrap font-medium">{s.name}</span>
+                        {s.isMinor && <Badge>연소자</Badge>}
+                        {s.retiredAt && <Badge>퇴사 {md(s.retiredAt)}</Badge>}
+                      </div>
                     </div>
                   </td>
                   <td className="px-4 py-3">
@@ -109,9 +112,9 @@ export default function StaffPage() {
                   <td className="px-4 py-3">
                     {/* 직원은 고정 근무 시각으로 짜므로 제출을 기다리지 않는다(대시보드 배지와 같은 기준) */}
                     {s.availabilitySubmittedAt ? (
-                      <span className="tabular-nums">제출 {md(s.availabilitySubmittedAt.slice(0, 10))}</span>
+                      <span className="whitespace-nowrap tabular-nums">제출 {md(s.availabilitySubmittedAt.slice(0, 10))}</span>
                     ) : (
-                      <span className="text-muted">{s.employmentType === 'FULL_TIME' ? '–' : '미제출'}</span>
+                      <span className="whitespace-nowrap text-muted">{s.employmentType === 'FULL_TIME' ? '–' : '미제출'}</span>
                     )}
                     {s.employmentType === 'PART_TIME' && monthHint(s) && <span className="whitespace-nowrap text-muted"> · {monthHint(s)}</span>}
                   </td>
