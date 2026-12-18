@@ -265,7 +265,7 @@ public class AiScheduleService {
             sb.append(" 인력이 부족해 채우지 못한 시간대가 ").append(result.unfilledCount()).append("건 있습니다.");
         }
         if (result.removedCount() > 0) {
-            sb.append(" 규칙에 맞지 않아 제외된 근무가 ").append(result.removedCount()).append("건 있으니 확인해 주세요.");
+            sb.append(" AI 배치 중 규칙에 맞지 않은 ").append(result.removedCount()).append("건은 빼고 자동 배치로 보충했습니다.");
         }
         return sb.toString().trim();
     }

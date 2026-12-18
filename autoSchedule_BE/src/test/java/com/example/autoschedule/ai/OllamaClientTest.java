@@ -23,13 +23,15 @@ class OllamaClientTest {
         Map<String, Object> schema = (Map<String, Object>) OllamaClient.toJsonSchema(AiPromptBuilder.responseSchema());
 
         assertThat(schema.get("type")).isEqualTo("object");
-        assertThat(schema.get("required")).isEqualTo(List.of("shifts", "notes"));
+        assertThat(schema.get("required")).isEqualTo(List.of("rows", "notes"));
         Map<String, Object> props = (Map<String, Object>) schema.get("properties");
-        Map<String, Object> shifts = (Map<String, Object>) props.get("shifts");
-        assertThat(shifts.get("type")).isEqualTo("array");
-        Map<String, Object> shiftProps = (Map<String, Object>) ((Map<String, Object>) shifts.get("items")).get("properties");
-        assertThat(shiftProps.get("staffId")).isEqualTo(Map.of("type", "integer"));
-        assertThat(shiftProps.get("partId")).isEqualTo(Map.of("type", List.of("string", "null")));
+        assertThat(props.get("rows")).isEqualTo(Map.of("type", "array", "items", Map.of("type", "string")));
+    }
+
+    @Test
+    void nullableGeminiTypeBecomesTypeOrNull() {
+        assertThat(OllamaClient.toJsonSchema(Map.of("type", "STRING", "nullable", true)))
+                .isEqualTo(Map.of("type", List.of("string", "null")));
     }
 
     @Test
