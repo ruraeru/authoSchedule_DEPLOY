@@ -49,6 +49,26 @@ const DAY = 24 * 60;
 /** 익일 마감: 종료가 24시를 넘는다(26:00 = 익일 02:00) */
 const nextDay = (t: string) => toMin(t) > DAY;
 
+/** 시작·종료와 "익일" 버튼. 종료는 그 날 시각으로 고르고, 익일이면 24시간을 더해 저장한다(영업시간·파트 공용) */
+function NextDayRange({ label, start, end, onChange }: { label: string; start: string; end: string; onChange: (start: string, end: string) => void }) {
+  const on = nextDay(end);
+  return (
+    <span className="inline-flex items-center gap-2">
+      <TimeRange label={label} start={start} end={on ? fromMin(toMin(end) - DAY) : end} onChange={(a, b) => onChange(a, on ? fromMin(toMin(b) + DAY) : b)} />
+      <button
+        type="button"
+        aria-pressed={on}
+        aria-label={`${label} 종료 익일`}
+        // 켜면 종료에 24시간을 더한다. 24:00(자정)이면 익일 01:00으로
+        onClick={() => onChange(start, on ? fromMin(toMin(end) - DAY) : fromMin(Math.max((toMin(end) % DAY) + DAY, DAY + 60)))}
+        className={cx('h-9 shrink-0 rounded-full border px-3 text-caption', on ? 'border-ink bg-brand-subtle font-medium text-ink' : 'border-line-strong text-muted hover:bg-bg')}
+      >
+        익일
+      </button>
+    </span>
+  );
+}
+
 /** 저장 막는 이유. 없으면 null */
 export function storeError(s: Store): string | null {
   if (toMin(s.open) >= toMin(s.close)) return '평일 영업 종료 시각은 시작 시각보다 늦어야 합니다.';
@@ -57,6 +77,7 @@ export function storeError(s: Store): string | null {
   for (const p of s.parts) {
     if (!p.name.trim()) return '파트 이름을 입력하세요.';
     if (toMin(p.start) >= toMin(p.end)) return `${p.name} 종료 시각은 시작 시각보다 늦어야 합니다.`;
+    if (toMin(p.end) - toMin(p.start) > DAY) return `${p.name} 근무 시간은 24시간을 넘을 수 없습니다.`;
   }
   return null;
 }
@@ -86,29 +107,7 @@ export function InfoRows({ form, set }: { form: Store; set: SetStore }) {
             <Fragment key={label}>
               <dt className="text-muted">영업시간 · {label}</dt>
               <dd className="mb-1 sm:mb-0">
-                <span className="inline-flex items-center gap-2">
-                  <TimeRange
-                    label={`${label} 영업`}
-                    start={form[o]}
-                    end={nextDay(form[c]) ? fromMin(toMin(form[c]) - DAY) : form[c]}
-                    onChange={(a, b) => set({ [o]: a, [c]: nextDay(form[c]) ? fromMin(toMin(b) + DAY) : b })}
-                  />
-                  <button
-                    type="button"
-                    aria-pressed={nextDay(form[c])}
-                    aria-label={`${label} 영업 종료 익일`}
-                    onClick={() =>
-                      // 켜면 종료에 24시간을 더한다. 24:00(자정)이면 익일 01:00으로
-                      set({ [c]: nextDay(form[c]) ? fromMin(toMin(form[c]) - DAY) : fromMin(Math.max((toMin(form[c]) % DAY) + DAY, DAY + 60)) })
-                    }
-                    className={cx(
-                      'h-9 rounded-full border px-3 text-caption',
-                      nextDay(form[c]) ? 'border-ink bg-brand-subtle font-medium text-ink' : 'border-line-strong text-muted hover:bg-bg',
-                    )}
-                  >
-                    익일
-                  </button>
-                </span>
+                <NextDayRange label={`${label} 영업`} start={form[o]} end={form[c]} onChange={(a, b) => set({ [o]: a, [c]: b })} />
               </dd>
             </Fragment>
           ))}
@@ -185,7 +184,7 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
   const addPart = () => {
     const sorted = sortParts(form.parts);
     const last = sorted[sorted.length - 1];
-    // 파트 시각은 24:00까지만 고를 수 있어 익일 마감이어도 자정에서 자른다
+    // 새 파트는 자정까지만 잡는다. 익일로 넘기려면 파트 줄의 '익일' 버튼을 쓴다
     const close = Math.min(toMin(form.close), DAY);
     const start = last && toMin(last.end) < close ? last.end : form.open;
     const end = fromMin(Math.min(toMin(start) + 4 * 60, close));
@@ -240,7 +239,7 @@ export function PartsCard({ form, set, saved }: { form: Store; set: SetStore; sa
                   </Button>
                 </span>
                 <span className="flex items-center py-2 sm:border-t sm:border-line">
-                  <TimeRange label={p.name} start={p.start} end={p.end} onChange={(start, end) => setPart(p.id, { start, end })} />
+                  <NextDayRange label={p.name} start={p.start} end={p.end} onChange={(start, end) => setPart(p.id, { start, end })} />
                 </span>
                 <span className="flex items-center py-2 sm:border-t sm:border-line">
                   <select
