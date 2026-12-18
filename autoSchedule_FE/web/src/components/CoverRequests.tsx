@@ -23,9 +23,9 @@ export default function CoverRequests({ requests }: { requests: CoverRequest[] }
 
   return (
     <Card>
-      <div className="flex items-center justify-between border-b border-line px-6 py-4">
-        <h2 className="font-bold">대타 요청</h2>
-        <span className="text-xs text-muted">{requests.length}건 · 넘기면 두 사람의 알바생 링크에 변경 내역이 뜹니다</span>
+      <div className="flex items-center justify-between gap-3 border-b border-line px-6 py-4">
+        <h2 className="shrink-0 font-bold">대타 요청</h2>
+        <span className="text-right text-xs text-muted">{requests.length}건 · 넘기면 두 사람의 알바생 링크에 변경 내역이 뜹니다</span>
       </div>
       {error && (
         <p role="alert" className="px-6 pt-3 text-sm text-danger">
