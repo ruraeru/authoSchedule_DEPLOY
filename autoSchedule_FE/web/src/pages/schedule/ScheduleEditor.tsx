@@ -241,7 +241,7 @@ export default function ScheduleEditor() {
                 title={monthSchedule(n) ? monthLabel(addMonths(draft.periodStart, n)) : `${monthLabel(addMonths(draft.periodStart, n))} 근무표 없음`}
                 className={cx('grid size-8 place-items-center rounded-full text-ink hover:bg-bg disabled:opacity-30 disabled:hover:bg-transparent', n > 0 && 'order-last')}
               >
-                <Icon name={n < 0 ? 'chevron-left' : 'chevron-right'} />
+                <Icon name={n < 0 ? 'chevron-left' : 'chevron-right'} size={20} />
               </button>
             ))}
             <span>{monthLabel(draft.periodStart)} 근무표</span>
@@ -280,10 +280,10 @@ export default function ScheduleEditor() {
               <span className="max-sm:hidden">고정 근무</span>채우기
             </Button>
             <Button variant="ghost" size="sm" onClick={undo} disabled={!past.length} title="실행 취소 (⌘Z)" aria-label="실행 취소" className="w-8 px-0">
-              <Icon name="undo" />
+              <Icon name="undo" size={18} />
             </Button>
             <Button variant="ghost" size="sm" onClick={redo} disabled={!future.length} title="다시 실행 (⇧⌘Z)" aria-label="다시 실행" className="w-8 px-0">
-              <Icon name="redo" />
+              <Icon name="redo" size={18} />
             </Button>
             <Button onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
               {save.isPending ? '저장 중…' : '저장'}
@@ -516,6 +516,19 @@ function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, action
               <span>합계</span>
               <span>{won(r.summary.totalLaborCost)}</span>
             </div>
+            {r.summary.totalDeductions != null && row('공제 합계', r.summary.totalDeductions)}
+            {r.summary.totalNetPay != null && (
+              <div className="flex justify-between font-bold">
+                <span>실지급 합계</span>
+                <span>{won(r.summary.totalNetPay)}</span>
+              </div>
+            )}
+            {!!r.deductionUnset?.length && (
+              <p className="pt-1 text-warning">
+                공제 미설정 {r.deductionUnset.length}명: {r.deductionUnset.map((d) => d.name).join(', ')}{' '}
+                <Link to="/staff" className="underline underline-offset-2">구성원에서 정하기</Link>
+              </p>
+            )}
             {r.summary.holidayPayTargets.length > 0 && (
               <p className="pt-1 text-muted">주휴수당 대상: {r.summary.holidayPayTargets.map((t) => t.name).join(', ')}</p>
             )}
