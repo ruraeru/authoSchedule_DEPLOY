@@ -1,5 +1,6 @@
 package com.example.autoschedule.dto;
 
+import com.example.autoschedule.entity.Worker.DeductionType;
 import com.example.autoschedule.entity.Worker.EmploymentType;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -48,4 +49,13 @@ public class WorkerPortalDto {
     /** changes·coverRequests 는 본인 것만(최근 14일, 최신 먼저. 열린 대타 요청은 기간과 상관없이). attendance 는 오늘(과 지금 누를 수 있는 어제·내일) 내 근무의 출퇴근 기록 */
     public record Schedules(List<Name> staff, List<StoreDto.PartItem> parts, List<Month> months, List<Change> changes,
                             List<CoverRequestDto.Mine> coverRequests, List<AttendanceDto.Mine> attendance) {}
+
+    /** 급여 명세서가 있는 달(YYYY-MM): 본인 근무가 있는 확정 근무표의 달, 최신 먼저 */
+    public record PayslipMonths(List<String> months) {}
+
+    /** 본인 급여 명세서. 숫자는 그 달 확정 근무표 리포트의 본인 행 그대로다(예상 금액) */
+    public record Payslip(String month, String storeName, String branch, String name, int hourlyWage, int workDays,
+                          double workHours, double overtimeHours, double nightHours, long basePay, long weeklyHolidayPay,
+                          long overtimePremium, long nightPremium, long totalPay, DeductionType deductionType,
+                          ScheduleReportDto.Deductions deductions, long netPay, List<String> notes) {}
 }

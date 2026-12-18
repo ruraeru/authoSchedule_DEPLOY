@@ -1,5 +1,6 @@
 package com.example.autoschedule.dto;
 
+import com.example.autoschedule.entity.Worker.DeductionType;
 import com.example.autoschedule.entity.Worker.EmploymentType;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -37,7 +38,9 @@ public class StaffDto {
             /** 휴무 요청 날짜(YYYY-MM-DD). 없으면 빈 목록 */
             @Size(max = 366) List<@Size(max = 10) String> daysOff,
             /** 달(YYYY-MM)별 가능 파트 표. 없으면(null) 저장된 달별 표를 그대로 둔다. 보내면 이 목록으로 통째로 바꾼다 */
-            @Size(max = 120) Map<@Size(max = 7) String, @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>>> monthParts) {}
+            @Size(max = 120) Map<@Size(max = 7) String, @Size(max = 7) List<@Size(max = 20) List<@Size(max = 20) String>>> monthParts,
+            /** 공제 방식. 없으면(null) 새 구성원은 NONE, 수정은 저장된 값을 그대로 둔다 */
+            DeductionType deductionType) {}
 
     public record Response(
             Long id,
@@ -59,5 +62,6 @@ public class StaffDto {
             /** 퇴사 처리한 날(YYYY-MM-DD). 재직 중이면 null */
             String retiredAt,
             /** 달(YYYY-MM)별 가능 파트 표. 그 달에는 availableParts 대신 이 표를 쓴다. 없으면 빈 객체 */
-            Map<String, List<List<String>>> monthParts) {}
+            Map<String, List<List<String>>> monthParts,
+            DeductionType deductionType) {}
 }

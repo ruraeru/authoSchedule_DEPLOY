@@ -149,4 +149,37 @@ class ReportPayrollRowsTest {
         });
         assertThat(r.getWorkers().stream().mapToLong(WorkerRow::getTotalPay).sum()).isEqualTo(r.getSummary().getTotalLaborCost());
     }
+
+    @Test
+    void deductionsArePerRowFromTotalPayAndSumIntoTheSummary() {
+        over.setDeductionType(Worker.DeductionType.BUSINESS_3_3);
+        full.setDeductionType(Worker.DeductionType.INSURANCE_4);
+        ScheduleReportDto.Response r = january(Store.Scale.OVER_5);
+
+        long deductions = 0;
+        for (WorkerRow w : r.getWorkers()) {
+            ScheduleReportDto.Deductions expected =
+                    DeductionCalculator.calculate(w.getDeductionType(), w.getTotalPay(), java.time.YearMonth.of(2027, 1));
+            assertThat(w.getDeductions().getTotal()).isEqualTo(expected.getTotal());
+            assertThat(w.getNetPay()).isEqualTo(w.getTotalPay() - w.getDeductions().getTotal());
+            deductions += w.getDeductions().getTotal();
+        }
+        assertThat(row(r, 1L).getDeductions().getIncomeTax()).isPositive();
+        assertThat(row(r, 3L).getDeductions().getNationalPension()).isPositive();
+        assertThat(row(r, 2L).getDeductions().getTotal()).isZero();
+        assertThat(r.getSummary().getTotalDeductions()).isEqualTo(deductions).isPositive();
+        assertThat(r.getSummary().getTotalNetPay()).isEqualTo(r.getSummary().getTotalLaborCost() - deductions);
+        // 이번 달 행이 있고 NONE 인 사람만(근무 없는 6번은 행이 없어 빠진다)
+        assertThat(r.getDeductionUnset()).extracting(ScheduleReportDto.Person::getWorkerId).containsExactly(2L, 4L, 5L);
+        assertThat(r.getWarnings()).contains("4대보험은 2026년 근로자 부담 요율로 계산했고 근로소득세(간이세액)는 빠져 있습니다.");
+    }
+
+    @Test
+    void noInsuranceWarningWithoutFourInsuranceWorkers() {
+        ScheduleReportDto.Response r = january(Store.Scale.UNDER_5);
+        assertThat(r.getWarnings()).noneMatch(w -> w.startsWith("4대보험"));
+        assertThat(r.getSummary().getTotalDeductions()).isZero();
+        assertThat(r.getSummary().getTotalNetPay()).isEqualTo(r.getSummary().getTotalLaborCost());
+        assertThat(r.getDeductionUnset()).hasSize(r.getWorkers().size());
+    }
 }

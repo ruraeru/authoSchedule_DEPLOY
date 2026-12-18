@@ -5,10 +5,11 @@ import { keys, useAllStaff, useStore } from '../api/queries';
 import Icon from '../components/Icon';
 import PageHeader from '../components/PageHeader';
 import { Avatar, Badge, Button, Card, cx, Field, inputBase, inputClass, QueryState, Segmented } from '../components/ui';
+import { DEDUCTION_LABELS } from '../lib/payroll';
 import { sortParts } from '../lib/rules';
 import ShareLink from '../components/ShareLink';
 import { addMonths, DAY_LABELS, md, monthOf, ymd } from '../lib/time';
-import type { EmploymentType, Part, Staff, WorkTime } from '../types';
+import type { DeductionType, EmploymentType, Part, Staff, WorkTime } from '../types';
 
 type Filter = 'ALL' | EmploymentType | 'RETIRED';
 
@@ -38,6 +39,7 @@ const blank = (type: EmploymentType): Staff => ({
   workHours: type === 'FULL_TIME' ? defaultHours() : null,
   phone: '',
   daysOff: [],
+  deductionType: 'NONE',
 });
 
 export default function StaffPage() {
@@ -234,6 +236,16 @@ function StaffForm({ initial, parts, minWage, onClose }: { initial: Staff; parts
           연소근로자 (만 18세 미만 · 1일 7시간, 22시 이후 근무 불가)
         </label>
       )}
+      <div>
+        <span className="mb-1.5 block text-caption font-medium">공제</span>
+        {/* 값이 없으면(옛 데이터) 없음으로 보이고, 고르지 않으면 저장에 빠져 서버 값이 그대로다 */}
+        <Segmented<DeductionType>
+          value={s.deductionType ?? 'NONE'}
+          onChange={(deductionType) => set({ deductionType })}
+          options={(Object.keys(DEDUCTION_LABELS) as DeductionType[]).map((value) => ({ value, label: DEDUCTION_LABELS[value] }))}
+        />
+        <p className="mt-1 text-micro text-muted">급여 내보내기·알바생 급여 명세서의 공제를 이 방식으로 계산합니다. 4대보험은 근로자 부담분만, 근로소득세는 빠집니다.</p>
+      </div>
 
       <div>
         <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">

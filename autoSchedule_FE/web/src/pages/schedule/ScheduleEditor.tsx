@@ -516,6 +516,19 @@ function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, action
               <span>합계</span>
               <span>{won(r.summary.totalLaborCost)}</span>
             </div>
+            {r.summary.totalDeductions != null && row('공제 합계', r.summary.totalDeductions)}
+            {r.summary.totalNetPay != null && (
+              <div className="flex justify-between font-bold">
+                <span>실지급 합계</span>
+                <span>{won(r.summary.totalNetPay)}</span>
+              </div>
+            )}
+            {!!r.deductionUnset?.length && (
+              <p className="pt-1 text-warning">
+                공제 미설정 {r.deductionUnset.length}명: {r.deductionUnset.map((d) => d.name).join(', ')}{' '}
+                <Link to="/staff" className="underline underline-offset-2">구성원에서 정하기</Link>
+              </p>
+            )}
             {r.summary.holidayPayTargets.length > 0 && (
               <p className="pt-1 text-muted">주휴수당 대상: {r.summary.holidayPayTargets.map((t) => t.name).join(', ')}</p>
             )}

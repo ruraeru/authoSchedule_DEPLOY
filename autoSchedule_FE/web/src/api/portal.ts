@@ -1,5 +1,5 @@
 // 알바생 링크(/s/{코드}) API. 사장님 로그인(쿠키)과 따로, 알바생 토큰을 이 기기에 저장해 헤더로 보낸다.
-import type { Part, Shift, Staff } from '../types';
+import type { DeductionType, Deductions, Part, Shift, Staff } from '../types';
 import { failure, netFetch } from './errors';
 
 export interface PortalName {
@@ -57,6 +57,29 @@ export interface PortalChange {
   summary: string;
 }
 
+/** 내 급여 명세서 한 달: 그 달 확정 근무표 report 의 내 줄. 숫자는 전부 서버 값이다 */
+export interface PortalPayslip {
+  month: string;
+  storeName: string;
+  branch: string;
+  name: string;
+  hourlyWage: number;
+  workDays: number;
+  workHours: number;
+  overtimeHours: number;
+  nightHours: number;
+  basePay: number;
+  weeklyHolidayPay: number;
+  overtimePremium: number;
+  nightPremium: number;
+  totalPay: number;
+  /** 없으면 NONE 으로 본다 */
+  deductionType?: DeductionType;
+  deductions?: Deductions;
+  netPay?: number;
+  notes?: string[];
+}
+
 const key = (code: string) => `worker:${code}`;
 /** 토큰이 거절돼 저장된 세션을 지웠을 때 window 에 내는 이벤트 이름 */
 export const EXPIRED = 'worker-expired';
@@ -106,4 +129,8 @@ export const portal = {
   /** 출근·퇴근을 지금 시각으로 기록한다. 한 번씩만 되고 되돌릴 수 없다(사장님이 고친다) */
   clockIn: (code: string, shiftId: string) => call<PortalAttendance>(code, 'POST', '/attendance/clock-in', { shiftId }),
   clockOut: (code: string, shiftId: string) => call<PortalAttendance>(code, 'POST', '/attendance/clock-out', { shiftId }),
+  /** 내 근무가 있는 확정 근무표의 달("YYYY-MM"), 최신 먼저 */
+  payslipMonths: (code: string) => call<{ months: string[] }>(code, 'GET', '/me/payslips'),
+  /** 그 달 확정 근무표가 없으면 404 */
+  payslip: (code: string, month: string) => call<PortalPayslip>(code, 'GET', `/me/payslips/${month}`),
 };

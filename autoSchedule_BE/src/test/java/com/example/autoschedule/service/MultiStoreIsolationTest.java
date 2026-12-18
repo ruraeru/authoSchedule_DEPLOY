@@ -135,7 +135,7 @@ class MultiStoreIsolationTest {
     @Test
     void idsOfAAre404UnderBAndNothingOfAIsWritten() {
         StaffDto.Request body = new StaffDto.Request("바꾼 이름", Worker.EmploymentType.FULL_TIME, "정직원", 12_000, false,
-                40, null, null, null, "", List.of(), null);
+                40, null, null, null, "", List.of(), null, null);
         is404(() -> staff.update(1L, 70L, body));
         is404(() -> staff.delete(1L, 70L));
         is404(() -> staff.retire(1L, 70L));
@@ -178,7 +178,7 @@ class MultiStoreIsolationTest {
         verify(schedules, never()).findByStoreIdAndTargetYearMonthAndStatus(eq(A), any(), any()); // A 의 DRAFT 를 지우지 않는다
 
         staff.create(1L, new StaffDto.Request("B 직원", Worker.EmploymentType.FULL_TIME, "정직원", 12_000, false,
-                40, null, null, null, "", List.of(), null));
+                40, null, null, null, "", List.of(), null, null));
         ArgumentCaptor<Worker> savedWorker = ArgumentCaptor.forClass(Worker.class);
         verify(workers).saveAndFlush(savedWorker.capture());
         assertThat(savedWorker.getValue().getStore()).isSameAs(b);

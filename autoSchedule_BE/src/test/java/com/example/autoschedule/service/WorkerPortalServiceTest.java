@@ -39,7 +39,7 @@ class WorkerPortalServiceTest {
     final JwtProvider jwt = new JwtProvider("0123456789abcdef0123456789abcdef0123456789", 1800);
     final StaffService staffService = mock(StaffService.class);
     final WorkerPortalService portal = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class),
-            changes, mock(CoverRequestService.class), mock(AttendanceService.class),
+            changes, mock(CoverRequestService.class), mock(AttendanceService.class), mock(ReportService.class),
             staffService, mock(StoreService.class), new BCryptPasswordEncoder(4), jwt, new LoginThrottle());
     final Worker worker = new Worker();
 
@@ -60,7 +60,7 @@ class WorkerPortalServiceTest {
     /** 사장님 화면용 응답: 시급·전화번호 등이 다 들어 있다 */
     static final StaffDto.Response FULL = new StaffDto.Response(7L, "이서준", Worker.EmploymentType.PART_TIME, "매니저", 12_345,
             true, 20, List.of(10, 20), List.of(List.of("10")), List.of(), "010-1234-5678", List.of("2027-01-02"), true,
-            "2026-12-01T10:00", null, java.util.Map.of("2027-01", List.of(List.of("11"))));
+            "2026-12-01T10:00", null, java.util.Map.of("2027-01", List.of(List.of("11"))), Worker.DeductionType.NONE);
 
     private static HttpStatus status(Throwable t) {
         assertThat(t).isInstanceOf(ApiException.class);
@@ -132,7 +132,7 @@ class WorkerPortalServiceTest {
     void monthTableWritesGoOnlyToTheWorkerInTheToken() {
         StaffService staff = mock(StaffService.class);
         WorkerPortalService p = new WorkerPortalService(stores, workers, mock(ScheduleRepository.class), changes,
-                mock(CoverRequestService.class), mock(AttendanceService.class), staff, mock(StoreService.class), new BCryptPasswordEncoder(4), jwt,
+                mock(CoverRequestService.class), mock(AttendanceService.class), mock(ReportService.class), staff, mock(StoreService.class), new BCryptPasswordEncoder(4), jwt,
                 new LoginThrottle());
         Worker other = new Worker();
         other.setId(8L);

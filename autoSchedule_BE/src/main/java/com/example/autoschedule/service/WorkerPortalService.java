@@ -5,6 +5,7 @@ import com.example.autoschedule.auth.jwt.JwtProvider;
 import com.example.autoschedule.dto.AttendanceDto;
 import com.example.autoschedule.dto.CoverRequestDto;
 import com.example.autoschedule.dto.ScheduleDto;
+import com.example.autoschedule.dto.ScheduleReportDto;
 import com.example.autoschedule.dto.WorkerPortalDto;
 import com.example.autoschedule.entity.Schedule;
 import com.example.autoschedule.entity.Shift;
@@ -22,6 +23,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.List;
 
 /**
@@ -38,6 +42,8 @@ public class WorkerPortalService {
     private static final int PIN_MARK = 8;
     /** 변경 내역을 보여주는 기간(일) */
     private static final int CHANGE_DAYS = 14;
+    static final String NO_PAYSLIP = "이 달 확정된 근무표가 없습니다.";
+    private static final String PAYSLIP_NOTE = "예상 금액입니다. 실제 지급액은 사장님께 확인하세요.";
 
     private final StoreRepository storeRepository;
     private final WorkerRepository workerRepository;
@@ -45,6 +51,7 @@ public class WorkerPortalService {
     private final ScheduleChangeRepository changeRepository;
     private final CoverRequestService coverRequests;
     private final AttendanceService attendance;
+    private final ReportService reportService;
     private final StaffService staffService;
     private final StoreService storeService;
     private final PasswordEncoder passwordEncoder;
@@ -142,7 +149,43 @@ public class WorkerPortalService {
         return attendance.clockOut(worker(code, token), request.shiftId());
     }
 
+    /** 급여 명세서가 있는 달: 본인 근무(연차 포함)가 들어 있는 확정 근무표의 달, 최신 먼저 */
+    public WorkerPortalDto.PayslipMonths payslipMonths(String code, String token) {
+        Worker worker = worker(code, token);
+        List<String> months = scheduleRepository.findByStoreIdOrderByTargetYearMonthDesc(worker.getStore().getId()).stream()
+                .filter(s -> s.getStatus() == Schedule.Status.CONFIRMED)
+                .filter(s -> s.getShifts().stream().anyMatch(x -> x.getWorker().getId().equals(worker.getId())))
+                .map(Schedule::getTargetYearMonth).distinct().toList();
+        return new WorkerPortalDto.PayslipMonths(months);
+    }
+
+    /** 그 달 확정 근무표 리포트에서 본인 행만 꺼낸다. 계산은 사장님 리포트와 같은 ReportService 한 곳 */
+    public WorkerPortalDto.Payslip payslip(String code, String token, String month) {
+        Worker worker = worker(code, token);
+        Store store = worker.getStore();
+        String ym = parseMonth(month);
+        Schedule schedule = scheduleRepository.findByStoreIdAndTargetYearMonthAndStatus(store.getId(), ym, Schedule.Status.CONFIRMED)
+                .stream().max(Comparator.comparing(Schedule::getId))
+                .orElseThrow(() -> ApiException.notFound(NO_PAYSLIP));
+        ScheduleReportDto.WorkerRow row = reportService.report(store, schedule).getWorkers().stream()
+                .filter(r -> r.getWorkerId().equals(worker.getId())).findFirst()
+                .orElseThrow(() -> ApiException.notFound(NO_PAYSLIP));
+        return new WorkerPortalDto.Payslip(ym, store.getName(), store.getBranch(), worker.getName(), row.getHourlyWage(),
+                row.getWorkDays(), row.getWorkHours(), row.getOvertimeHours(), row.getNightHours(), row.getBasePay(),
+                row.getWeeklyHolidayPay(), row.getOvertimePremium(), row.getNightPremium(), row.getTotalPay(),
+                row.getDeductionType(), row.getDeductions(), row.getNetPay(), List.of(PAYSLIP_NOTE));
+    }
+
     // ---- 내부 ----
+
+    private static String parseMonth(String month) {
+        try {
+            if (month != null && month.matches("\\d{4}-\\d{2}")) return YearMonth.parse(month).toString();
+        } catch (DateTimeParseException ignored) {
+            // 13월 같은 값: 아래 400
+        }
+        throw ApiException.badRequest("달은 YYYY-MM 형식이어야 합니다.");
+    }
 
     private Store store(String code) {
         return storeRepository.findByShareCode(code)

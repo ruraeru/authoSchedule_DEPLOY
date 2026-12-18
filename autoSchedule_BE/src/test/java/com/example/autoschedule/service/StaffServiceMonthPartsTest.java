@@ -67,7 +67,7 @@ class StaffServiceMonthPartsTest {
 
     static StaffDto.Request request(Map<String, List<List<String>>> monthParts) {
         return new StaffDto.Request("이서준", Worker.EmploymentType.PART_TIME, "알바", 10_000, false, null, null,
-                monday("10"), null, "", List.of(), monthParts);
+                monday("10"), null, "", List.of(), monthParts, null);
     }
 
     private static HttpStatus status(Throwable t) {
@@ -160,7 +160,7 @@ class StaffServiceMonthPartsTest {
 
         service.submitAvailability(worker, NEXT, monday("11"), List.of());
         StaffDto.Request fullTime = new StaffDto.Request("이서준", Worker.EmploymentType.FULL_TIME, "정직원", 10_000, false,
-                40, null, null, null, "", List.of(), Map.of(NEXT, monday("10")));
+                40, null, null, null, "", List.of(), Map.of(NEXT, monday("10")), null);
         assertThat(service.update(1L, 1L, fullTime).monthParts()).isEmpty();
     }
 
