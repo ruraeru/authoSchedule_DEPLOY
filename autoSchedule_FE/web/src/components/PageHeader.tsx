@@ -10,7 +10,7 @@ export default function PageHeader({ title, sub, badges, actions }: { title: Rea
         </div>
         {sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex min-w-0 flex-wrap items-center gap-2">{actions}</div>}
     </header>
   );
 }
