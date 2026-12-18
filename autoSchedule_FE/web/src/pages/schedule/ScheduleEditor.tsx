@@ -492,8 +492,9 @@ function SidePanel({ id, dirty, comment, engine, fallbackWage, storeName, action
     </div>
   );
   const below = r?.belowMinimumWage ?? [];
+  // 칸 수를 너비에 맞춘다(카드 최소 340px): 빈 칸을 남기지 않고 높이도 늘리지 않는다. 옆 열(320px)에서는 한 줄이 된다
   return (
-    <aside className="grid content-start gap-4 lg:grid-cols-3 min-[1760px]:grid-cols-1">
+    <aside className="grid max-w-5xl grid-cols-[repeat(auto-fit,minmax(min(100%,340px),1fr))] content-start items-start gap-4">
       <Card className="p-4 text-caption">
         <h3 className="text-sm font-bold">인건비</h3>
         {dirty && <p className="mt-1.5 text-micro text-muted">마지막으로 저장한 근무표 기준입니다. 저장하면 다시 계산됩니다.</p>}
