@@ -152,7 +152,8 @@ export default function Dashboard() {
               const contract = 40 * 60;
               const seg = (m: number) => `${Math.min(100, (m / contract) * 100)}%`;
               return (
-                <div key={p.id} className="grid items-center gap-4 px-6 py-4 lg:grid-cols-[240px_1fr_120px] lg:gap-6">
+                // 한 줄 배치는 xl 부터: lg(사이드바가 생기는 1024px)에서는 요일 칸이 40px 남짓이라 시각이 두 줄로 꺾인다
+                <div key={p.id} className="grid items-center gap-4 px-6 py-4 xl:grid-cols-[240px_1fr_120px] xl:gap-6">
                   <div className="flex items-center gap-2.5">
                     <Avatar name={p.name} id={p.id} />
                     <div className="min-w-0">
@@ -188,7 +189,7 @@ export default function Dashboard() {
                       );
                     })}
                   </div>
-                  <div className="lg:text-right">
+                  <div className="xl:text-right">
                     <div className="tabular-nums">
                       <span className="text-xl font-medium">{hours(w.workMin + w.tentativeMin + w.leaveMin)}</span>
                       {full && <span className="text-xs text-muted"> / 40h</span>}
