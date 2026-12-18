@@ -15,6 +15,7 @@ const PATHS: Record<string, ReactNode> = {
   undo: (<><path d="M3 7v6h6" /><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13" /></>),
   redo: (<><path d="M21 7v6h-6" /><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7" /></>),
   check: <path d="M20 6 9 17l-5-5" />,
+  'chevrons-up-down': (<><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></>),
 };
 
 export type IconName = keyof typeof PATHS;

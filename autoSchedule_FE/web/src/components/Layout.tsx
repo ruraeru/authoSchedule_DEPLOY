@@ -2,10 +2,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { auth } from '../api/auth';
 import { useStore, useStores } from '../api/queries';
-import { storeLabels } from '../lib/stores';
 import { useAuth } from '../store/auth';
-import { switchStore } from '../store/currentStore';
 import Icon, { Mark, type IconName } from './Icon';
+import StoreSwitcher from './StoreSwitcher';
 import VerifyNotice from './VerifyNotice';
 import { cx } from './ui';
 
@@ -24,6 +23,7 @@ export default function Layout() {
   const { user, setUser } = useAuth();
   const qc = useQueryClient();
   const { pathname, search } = useLocation();
+  const multi = !!store && !!stores && stores.length > 1;
   const logout = async () => {
     await auth.logout();
     setUser(null);
@@ -35,35 +35,25 @@ export default function Layout() {
   return (
     <div className="min-h-screen lg:flex">
       <aside className="bg-bg lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:shrink-0 lg:flex-col lg:px-4 lg:pt-5 lg:pb-4">
-        <div className="flex items-center gap-2.5 px-4 py-3 lg:px-2 lg:pt-1.5 lg:pb-5">
-          <Mark />
-          <div className="min-w-0 flex-1 leading-tight">
-            <div className="text-sm font-medium">오토스케줄</div>
-            <div className="truncate text-xs text-muted">{store && stores && stores.length > 1 ? (
-                // 매장이 둘 이상인 계정만: 이름 자리가 전환 메뉴가 된다
-                <select
-                  aria-label="매장 전환"
-                  className="-ml-1 max-w-full cursor-pointer truncate rounded-control bg-transparent py-0.5 pr-1 text-xs text-ink hover:bg-brand-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
-                  value={store.id}
-                  onChange={(e) => {
-                    switchStore(Number(e.target.value));
-                    e.target.value = String(store.id); // 떠나기를 취소하면 예전 매장 그대로 보이게
-                  }}
-                >
-                  {storeLabels(stores).map((label, i) => (
-                    <option key={stores[i].id} value={stores[i].id}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-              ) : store ? (
-                [store.name, store.branch].filter(Boolean).join(' · ')
-              ) : storeError ? (
-                <button onClick={() => refetchStore()} className="text-danger underline underline-offset-2">매장 정보를 못 불러왔어요 · 다시 시도</button>
-              ) : (
-                ' '
-              )}</div>
-          </div>
+        <div className={cx('flex items-center gap-2.5 px-4 py-3 lg:px-2 lg:pt-1.5 lg:pb-5', multi && 'px-2.5 py-1.5 lg:px-0.5 lg:pt-0 lg:pb-3.5')}>
+          {multi ? (
+            // 매장이 둘 이상인 계정만: 로고·이름 자리가 전환 메뉴가 된다
+            <StoreSwitcher store={store} stores={stores} />
+          ) : (
+            <>
+              <Mark />
+              <div className="min-w-0 flex-1 leading-tight">
+                <div className="text-sm font-medium">오토스케줄</div>
+                <div className="truncate text-xs text-muted">{store ? (
+                    [store.name, store.branch].filter(Boolean).join(' · ')
+                  ) : storeError ? (
+                    <button onClick={() => refetchStore()} className="text-danger underline underline-offset-2">매장 정보를 못 불러왔어요 · 다시 시도</button>
+                  ) : (
+                    ' '
+                  )}</div>
+              </div>
+            </>
+          )}
           <button onClick={logout} className="shrink-0 rounded-full p-2 text-muted hover:bg-brand-subtle hover:text-ink lg:hidden" aria-label="로그아웃" title="로그아웃">
             <Icon name="logout" size={18} />
           </button>
