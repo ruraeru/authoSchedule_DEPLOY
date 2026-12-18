@@ -19,9 +19,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class AiSchedulePipelineTest {
 
-    static final String VALID = "{\"shifts\":[{\"staffId\":1,\"date\":\"2026-11-02\",\"partId\":\"7\"}],\"notes\":\"ok\"}";
-    static final String UNKNOWN_STAFF = "{\"shifts\":[{\"staffId\":1,\"date\":\"2026-11-02\",\"partId\":\"7\"},"
-            + "{\"staffId\":99,\"date\":\"2026-11-02\",\"partId\":\"7\"}],\"notes\":\"\"}";
+    // 11월 2026 월요일: 2, 9, 16, 23, 30
+    static final String VALID = "{\"rows\":[\"MON 1 7\"],\"notes\":\"ok\"}";
+    static final String UNKNOWN_STAFF = "{\"rows\":[\"MON 1 7\",\"MON 99 7\"],\"notes\":\"\"}";
+    static final List<LocalDate> MONDAYS = List.of(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 9),
+            LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23), LocalDate.of(2026, 11, 30));
 
     /** Returns canned responses in order; repeats the last one. */
     static class FakeClient implements ScheduleAiClient {
@@ -72,40 +74,26 @@ class AiSchedulePipelineTest {
                 Map.of(8L, new PartInfo(8, "night", 1320, 1560, 0)),
                 Map.of(Weekday.MON, new AiContext.DayHours(600, 1560)), List.of(),
                 Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS, false);
-        var r = pipeline(new FakeClient(VALID.replace("\"7\"", "\"8\""))).run(c);
-        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::endMin).containsExactly(1560);
+        var r = pipeline(new FakeClient(VALID.replace("MON 1 7", "MON 1 8"))).run(c);
+        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::endMin).containsOnly(1560).hasSize(5);
         assertThat(r.removedCount()).isZero();
     }
 
     @Test
-    void validFirstReply() {
+    void weeklyPatternIsRepeatedOnEveryMatchingWeekday() {
         var r = pipeline(new FakeClient(VALID)).run(ctx());
-        assertThat(r.lines()).hasSize(1);
+        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::date).containsExactlyElementsOf(MONDAYS);
+        assertThat(r.aiLines()).isEqualTo(5);
         assertThat(r.calls()).isEqualTo(1);
-        assertThat(r.corrections()).isZero();
+        // 수요가 없으면 파트마다 하루 1명: 11월 30일 중 월요일 5일만 채울 수 있다
+        assertThat(r.unfilledCount()).isEqualTo(25);
     }
 
     @Test
-    void correctsOnceThenAccepts() {
-        var r = pipeline(new FakeClient(UNKNOWN_STAFF, VALID)).run(ctx());
-        assertThat(r.lines()).hasSize(1);
-        assertThat(r.corrections()).isEqualTo(1);
-        assertThat(r.removedCount()).isZero();
-    }
-
-    @Test
-    void failedCorrectionKeepsTheFirstAnswerWithoutItsBadLines() {
-        // 보정 요청의 답이 끊기면(클라이언트가 던진다) 전체를 실패시키지 않는다
-        FakeClient client = new FakeClient(UNKNOWN_STAFF) {
-            @Override
-            public String generate(String systemPrompt, List<Turn> turns, Map<String, Object> responseSchema) {
-                if (calls >= 1) throw new ApiException(HttpStatus.BAD_GATEWAY, "끊김");
-                return super.generate(systemPrompt, turns, responseSchema);
-            }
-        };
-        var r = pipeline(client).run(ctx());
-        assertThat(r.lines()).hasSize(1);
-        assertThat(r.removedCount()).isEqualTo(1);
+    void ruleGeneratorFillsWhatAiLeftEmpty() {
+        var r = pipeline(new FakeClient("{\"rows\":[],\"notes\":\"\"}")).run(ctx());
+        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::date).containsExactlyElementsOf(MONDAYS);
+        assertThat(r.aiLines()).isZero();
     }
 
     @Test
@@ -120,41 +108,46 @@ class AiSchedulePipelineTest {
     }
 
     @Test
-    void dropsBadLinesAfterMaxCorrections() {
+    void dropsBadLinesWithoutAskingAgain() {
         FakeClient client = new FakeClient(UNKNOWN_STAFF);
         var r = pipeline(client).run(ctx());
-        assertThat(r.lines()).hasSize(1);
-        assertThat(r.removedCount()).isEqualTo(1);
-        assertThat(client.calls).isEqualTo(1 + AiSchedulePipeline.MAX_CORRECTIONS);
-    }
-
-    @Test
-    void stopsCorrectingWhenBudgetIsSpent() {
-        FakeClient client = new FakeClient(UNKNOWN_STAFF);
-        client.callMillis = 100_000;
-        var r = new AiSchedulePipeline(client, JsonMapper.builder().build(), 200_000, () -> client.now).run(ctx());
-        assertThat(client.calls).isEqualTo(2); // 0s -> 100s (100s left >= 90s, correct once) -> 200s (stop)
-        assertThat(r.corrections()).isEqualTo(1);
-        assertThat(r.lines()).hasSize(1);
-        assertThat(r.removedCount()).isEqualTo(1);
-    }
-
-    @Test
-    void doesNotStartCorrectionWhenLessThanMinimumRemains() {
-        FakeClient client = new FakeClient(UNKNOWN_STAFF);
-        client.callMillis = 100_000;
-        var p = new AiSchedulePipeline(client, JsonMapper.builder().build(),
-                100_000 + AiSchedulePipeline.MIN_REMAINING_MILLIS - 1, () -> client.now);
-        p.run(ctx());
+        assertThat(r.lines()).hasSize(5);
+        assertThat(r.removedCount()).isEqualTo(5); // #99 를 월요일 5일에 펼친 줄
         assertThat(client.calls).isEqualTo(1);
     }
 
     @Test
-    void laterCallsGetRemainingBudgetAsTimeoutButTheFirstDoesNot() {
-        FakeClient client = new FakeClient(UNKNOWN_STAFF);
+    void malformedRowsAreDropped() {
+        var r = pipeline(new FakeClient("{\"rows\":[\"MON 1 7\",\"XYZ 1 7\",\"MON x 7\",\"MON 1\"],\"notes\":\"\"}")).run(ctx());
+        assertThat(r.lines()).hasSize(5);
+        assertThat(r.removedCount()).isEqualTo(3);
+    }
+
+    @Test
+    void fixedHoursStaffArePlacedByServerAndNotSentToAi() {
+        StaffInfo part = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null,
+                Map.of(Weekday.MON, List.of(7L)), Map.of(), Set.of());
+        StaffInfo full = new StaffInfo(2, "b", true, false, 12_000, null, 40, null, null,
+                Map.of(), Map.of(Weekday.MON, new int[]{540, 1080}), Set.of(LocalDate.of(2026, 11, 9)));
+        AiContext c = new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, part, 2L, full),
+                Map.of(7L, new PartInfo(7, "open", 600, 840, 0)), Map.of(), List.of(),
+                Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS, false);
+        assertThat(AiPromptBuilder.buildInput(c).staff()).extracting(AiPromptBuilder.StaffIn::id).containsExactly(1L);
+        // AI 가 고정 직원 줄을 써도 버리고(휴무 요청일 11/9 를 뺀 4줄), 서버가 그 월요일들에 고정 시각으로 깐다
+        var r = pipeline(new FakeClient("{\"rows\":[\"MON 1 7\",\"MON 2 09:00-18:00\"],\"notes\":\"\"}")).run(c);
+        assertThat(r.lines()).filteredOn(l -> l.staffId() == 2).extracting(AiSchedulePipeline.AcceptedLine::date)
+                .containsExactly(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 16), LocalDate.of(2026, 11, 23),
+                        LocalDate.of(2026, 11, 30));
+        assertThat(r.lines()).filteredOn(l -> l.staffId() == 1).hasSize(5);
+        assertThat(r.removedCount()).isEqualTo(4);
+    }
+
+    @Test
+    void retryAfterUnparsableReplyGetsRemainingBudgetAsTimeoutButTheFirstCallDoesNot() {
+        FakeClient client = new FakeClient("not json", VALID);
         client.callMillis = 10_000;
         new AiSchedulePipeline(client, JsonMapper.builder().build(), 150_000, () -> client.now).run(ctx());
-        assertThat(client.timeouts).containsExactly(java.time.Duration.ofMillis(140_000), java.time.Duration.ofMillis(130_000));
+        assertThat(client.timeouts).containsExactly(java.time.Duration.ofMillis(140_000));
     }
 
     @Test
@@ -163,60 +156,42 @@ class AiSchedulePipelineTest {
         client.callMillis = 100_000;
         var p = new AiSchedulePipeline(client, JsonMapper.builder().build(),
                 100_000 + AiSchedulePipeline.MIN_REMAINING_MILLIS - 1, () -> client.now);
-        assertThatThrownBy(() -> p.run(ctx())).isInstanceOf(com.example.autoschedule.exception.ApiException.class);
+        assertThatThrownBy(() -> p.run(ctx())).isInstanceOf(ApiException.class);
         assertThat(client.calls).isEqualTo(1);
     }
 
     @Test
     void failsWith422WhenViolationsRemainThatCannotBeDropped() {
-        FakeClient client = new FakeClient(UNKNOWN_STAFF);
+        FakeClient client = new FakeClient(VALID);
         var p = new AiSchedulePipeline(client, JsonMapper.builder().build(), Long.MAX_VALUE, () -> client.now) {
             @Override
             List<com.example.autoschedule.service.ShiftValidator.Violation> collectViolations(AiContext c,
                     List<AcceptedLine> lines) {
                 return lines.isEmpty() ? List.of() : List.of(new com.example.autoschedule.service.ShiftValidator.Violation(
-                        org.springframework.http.HttpStatus.CONFLICT, "no block ids", List.of()));
+                        HttpStatus.CONFLICT, "no block ids", List.of()));
             }
         };
-        assertThatThrownBy(() -> p.run(ctx())).isInstanceOfSatisfying(com.example.autoschedule.exception.ApiException.class,
-                e -> assertThat(e.getStatus()).isEqualTo(org.springframework.http.HttpStatus.UNPROCESSABLE_ENTITY));
+        assertThatThrownBy(() -> p.run(ctx())).isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.getStatus()).isEqualTo(HttpStatus.UNPROCESSABLE_ENTITY));
     }
 
     @Test
     void unparsableReplyIsRetriedOnce() {
         FakeClient client = new FakeClient("not json", VALID);
         var r = pipeline(client).run(ctx());
-        assertThat(r.lines()).hasSize(1);
+        assertThat(r.lines()).hasSize(5);
         assertThat(client.calls).isEqualTo(2);
     }
 
-    static AiContext ctxWithDayOff(LocalDate off) {
+    @Test
+    void dayOffDatesAreSkippedWithoutCountingAsRemoved() {
         StaffInfo staff = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null,
-                Map.of(Weekday.MON, List.of(7L)), Map.of(), Set.of(off));
-        return new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, staff),
+                Map.of(Weekday.MON, List.of(7L)), Map.of(), Set.of(LocalDate.of(2026, 11, 2)));
+        AiContext c = new AiContext(1L, Store.Scale.UNDER_5, YearMonth.of(2026, 11), Map.of(1L, staff),
                 Map.of(7L, new PartInfo(7, "open", 600, 840, 0)), Map.of(), List.of(),
                 Schedule.WeeklyHolidayPay.ALLOW, Schedule.Priority.FAIRNESS, false);
-    }
-
-    @Test
-    void dropsLinesOnDayOff() {
-        // 11-02(월)은 휴무 요청일, 11-09(월)은 평일 근무
-        String reply = "{\"shifts\":[{\"staffId\":1,\"date\":\"2026-11-02\",\"partId\":\"7\"},"
-                + "{\"staffId\":1,\"date\":\"2026-11-09\",\"partId\":\"7\"}],\"notes\":\"\"}";
-        var client = new FakeClient(reply);
-        var r = pipeline(client).run(ctxWithDayOff(LocalDate.of(2026, 11, 2)));
-        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::date).containsExactly(LocalDate.of(2026, 11, 9));
-        assertThat(r.removedCount()).isEqualTo(1);
-    }
-
-    @Test
-    void promptListsDayOffWithinPeriodOnly() {
-        var ctx = ctxWithDayOff(LocalDate.of(2026, 11, 2));
-        var staff = ctx.staff().get(1L);
-        var withOutside = new StaffInfo(1, "a", false, false, 10_000, null, null, null, null, staff.partsByDay(),
-                staff.fixedByDay(), Set.of(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 24)));
-        var c = new AiContext(1L, ctx.scale(), ctx.month(), Map.of(1L, withOutside), ctx.parts(), ctx.hours(), ctx.demand(),
-                ctx.weeklyHolidayPay(), ctx.priority(), false);
-        assertThat(AiPromptBuilder.buildInput(c).staff().get(0).daysOff()).containsExactly("2026-11-02");
+        var r = pipeline(new FakeClient(VALID)).run(c);
+        assertThat(r.lines()).extracting(AiSchedulePipeline.AcceptedLine::date).containsExactlyElementsOf(MONDAYS.subList(1, 5));
+        assertThat(r.removedCount()).isZero();
     }
 }

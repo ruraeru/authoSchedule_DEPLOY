@@ -153,14 +153,15 @@ public final class RuleScheduleGenerator {
     }
 
     private static DayPlan fillParts(AiContext ctx, Collection<Worker> workers, List<PartInfo> parts, Weekday wd,
-                                     LocalDate date, DayHours open, LaborRules rules, boolean adjacentFirst) {
+                                     LocalDate date, DayHours open, LaborRules rules, boolean adjacentFirst,
+                                     Map<String, Integer> seeded) {
         DayPlan plan = new DayPlan();
         for (PartInfo part : parts) {
             if (open != null && (part.startMin() < open.openMin() || part.endMin() > open.closeMin())) continue;
             int required = requiredFor(ctx, wd, part);
             int span = part.endMin() - part.startMin();
             int net = span - BreakCalculator.resolve(span, 0, part.breakMinutes());
-            int placed = 0;
+            int placed = seeded.getOrDefault(date + "|" + part.id(), 0); // 미리 깔린 사람은 필요 인원에 센다
             while (placed < required) {
                 Worker pick = pick(ctx, workers, wd, date, part, net, rules, adjacentFirst);
                 if (pick == null) break;
@@ -177,6 +178,14 @@ public final class RuleScheduleGenerator {
     }
 
     public static Result generate(AiContext ctx) {
+        return generate(ctx, List.of());
+    }
+
+    /**
+     * seed(이미 검증된 근무, 예: AI 가 짠 근무)를 먼저 깔고 남은 필요 인원만 채운다. seed 는 그대로 결과에 들어간다.
+     * 고정 출퇴근 직원은 seed 에 없다고 보고 여기서 배치한다.
+     */
+    public static Result generate(AiContext ctx, List<AcceptedLine> seed) {
         LaborRules rules = LaborRules.forMonth(ctx.month());
         // shortcut: 달 첫 주(이전 달에 걸친 주)의 지난달 근무 시간은 모른다. 그 주 주휴 판단은 이 달 근무만으로 한다. 이전 달 근무표를 읽어 오면 풀린다.
         Map<Long, Worker> workers = new TreeMap<>();
@@ -185,6 +194,15 @@ public final class RuleScheduleGenerator {
                 .sorted(Comparator.comparingInt(PartInfo::startMin).thenComparingLong(PartInfo::id)).toList();
 
         List<AcceptedLine> lines = new ArrayList<>();
+        Map<String, Integer> seeded = new HashMap<>();
+        for (AcceptedLine l : seed) {
+            Worker w = workers.get(l.staffId());
+            PartInfo part = l.partId() == null ? null : ctx.parts().get(l.partId());
+            int span = l.endMin() - l.startMin();
+            w.place(l.date(), l.startMin(), l.endMin(), span - BreakCalculator.resolve(span, 0, part == null ? null : part.breakMinutes()));
+            lines.add(l);
+            if (l.partId() != null) seeded.merge(l.date() + "|" + l.partId(), 1, Integer::sum);
+        }
         List<Gap> gaps = new ArrayList<>();
         List<String> unplaced = new ArrayList<>();
         for (Worker w : workers.values()) {
@@ -210,18 +228,18 @@ public final class RuleScheduleGenerator {
             }
 
             DayHours bounds = hoursKnown ? open : null;
-            DayPlan plan = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, false);
+            DayPlan plan = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, false, seeded);
             if (plan.splits > 0) {
                 // 사람이 모자란 날: 앞 파트를 한 사람이 이어서 서면 뒤 파트에 새 사람이 남는다
                 plan.undo();
-                DayPlan alt = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, true);
+                DayPlan alt = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, true, seeded);
                 boolean altBetter = alt.missing() < plan.missing()
                         || (alt.missing() == plan.missing() && alt.splits < plan.splits);
                 if (altBetter) {
                     plan = alt;
                 } else {
                     alt.undo();
-                    plan = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, false);
+                    plan = fillParts(ctx, workers.values(), parts, wd, date, bounds, rules, false, seeded);
                 }
             }
             lines.addAll(plan.lines);
@@ -267,7 +285,7 @@ public final class RuleScheduleGenerator {
         return c != 0 ? c < 0 : a.info.id() < b.info.id();
     }
 
-    private static int requiredFor(AiContext ctx, Weekday wd, PartInfo part) {
+    public static int requiredFor(AiContext ctx, Weekday wd, PartInfo part) {
         if (ctx.demand().isEmpty()) return 1;
         int covering = 0;
         int overlapping = 0;

@@ -7,6 +7,7 @@ import com.example.autoschedule.entity.Weekday;
 import com.example.autoschedule.exception.ApiException;
 import com.example.autoschedule.service.BreakCalculator;
 import com.example.autoschedule.service.Minutes;
+import com.example.autoschedule.service.RuleScheduleGenerator;
 import com.example.autoschedule.service.ShiftValidator;
 import com.example.autoschedule.service.WorkBlock;
 import com.example.autoschedule.dto.TimeText;
@@ -23,25 +24,24 @@ import java.util.*;
 import java.util.function.LongSupplier;
 
 /**
- * 2~3단계: Gemini 호출 → 파싱 → 규칙 검증 → (위반 시) 위반 사유를 붙여 최대 2회 재생성.
- * DB 를 모르는 순수 파이프라인이다. 마지막 시도에도 위반이 남으면 위반 줄을 버려 결과가 항상 하드 제약을 통과하도록 한다.
- * 전체 시간 예산(gemini.total-budget-seconds)을 넘기면 추가 호출(보정·형식 재요청)을 하지 않는다.
- * 이미 시작한 호출은 끊지 않으므로 최악의 경우는 예산 + 호출 1번(모델 폴백 포함)이다.
+ * AI 호출 → 파싱 → 규칙 검증 → 규칙 생성기로 보충. DB 를 모르는 순수 파이프라인이다.
+ * AI 는 한 주(월~일) 패턴만 짠다(약 30줄). 한 달 치(120줄 이상)를 쓰게 하면 9b 모델은 몇 분이 걸리고 중간에 멈췄다.
+ * 호출은 한 번이다(JSON 이 깨졌을 때만 한 번 더). 규칙을 어긴 줄은 다시 쓰게 하지 않고 버린다: 전체를 다시 받는 보정은
+ * 시간이 두 배로 들고 앞선 답까지 문맥에 실려 문맥 창(OllamaClient.NUM_CTX)을 넘기기 쉬웠다.
+ * 버린 자리·휴무 요청일·고정 출퇴근 직원은 RuleScheduleGenerator.generate(ctx, seed) 가 같은 규칙으로 채운다.
  */
 @Slf4j
 @Component
 public class AiSchedulePipeline {
-
-    /** 보정(재생성) 최대 횟수. 첫 호출은 별도. */
-    public static final int MAX_CORRECTIONS = 2;
 
     /** 남은 예산이 이보다 적으면 보정·형식 재요청 호출을 시작하지 않는다. */
     static final long MIN_REMAINING_MILLIS = 90_000; // 재요청의 타임아웃은 남은 예산이다. 90초보다 짧은 타임아웃으로는 부르지 않는다
 
     public record AcceptedLine(long staffId, LocalDate date, Long partId, int startMin, int endMin) {}
 
-    public record Result(List<AcceptedLine> lines, String notes, int unfilledCount, int removedCount,
-                         int calls, int corrections) {}
+    /** aiLines: 최종 근무 중 AI 가 짠 줄 수(나머지는 규칙 생성기가 채웠다) */
+    public record Result(List<AcceptedLine> lines, String notes, int unfilledCount, int removedCount, int aiLines,
+                         int calls) {}
 
     private record Checked(List<AcceptedLine> lines, List<String> violations) {}
 
@@ -66,69 +66,62 @@ public class AiSchedulePipeline {
     public Result run(AiContext ctx) {
         long t0 = clock.getAsLong();
         String inputJson = mapper.writeValueAsString(AiPromptBuilder.buildInput(ctx));
-        List<Turn> turns = new ArrayList<>();
-        turns.add(Turn.user(AiPromptBuilder.userMessage(inputJson)));
+        Parsed parsed = callAndParse(List.of(Turn.user(AiPromptBuilder.userMessage(inputJson))), t0);
 
-        int calls = 0;
-        int corrections = 0;
-        Checked lastChecked = null;
-        AiOutput lastOut = null;
-        while (true) {
-            Parsed parsed;
-            try {
-                parsed = callAndParse(turns, t0);
-            } catch (ApiException e) {
-                if (lastChecked == null) throw e; // 첫 답도 못 받았다
-                // 보정 요청만 실패했다(답이 끊김·시간 초과 등): 전체를 버리지 않고 앞선 답에서 위반 줄만 뺀다
-                log.warn("AI correction {} failed, keeping the previous answer: {}", corrections, e.getMessage());
-                return settle(ctx, lastChecked, lastOut, calls + 1, corrections, t0);
-            }
-            calls += parsed.calls;
-            AiOutput out = parsed.output;
-
-            Checked checked = check(ctx, out);
-            List<WorkBlock> blocks = toBlocks(ctx, checked.lines);
-            List<ShiftValidator.Violation> hard = ShiftValidator.collect(blocks);
-
-            List<String> all = new ArrayList<>(checked.violations);
-            hard.forEach(v -> all.add(v.message()));
-            int unfilled = out.unfilled() == null ? 0 : out.unfilled().size();
-
-            if (all.isEmpty()) {
-                log.info("AI schedule ok: promptVersion={} calls={} corrections={} ms={}",
-                        AiPromptBuilder.PROMPT_VERSION, calls, corrections, clock.getAsLong() - t0);
-                return new Result(checked.lines, out.notes(), unfilled, 0, calls, corrections);
-            }
-            if (corrections >= MAX_CORRECTIONS || !canStartCall(t0)) {
-                return settle(ctx, checked, out, calls, corrections, t0);
-            }
-            log.info("AI schedule has {} violations; requesting correction {}", all.size(), corrections + 1);
-            turns.add(Turn.model(parsed.raw));
-            turns.add(Turn.user(AiPromptBuilder.correctionMessage(all)));
-            corrections++;
-            lastChecked = checked;
-            lastOut = out;
+        // 1) 주간 패턴 줄을 그 달의 같은 요일마다 펼친다(휴무 요청일은 뺀다)
+        List<String> violations = new ArrayList<>();
+        List<AiOutput.AiShift> shifts = new ArrayList<>();
+        for (String row : parsed.output.rows()) {
+            List<AiOutput.AiShift> expanded = expand(ctx, row);
+            if (expanded == null) violations.add("형식이 올바르지 않은 줄입니다: " + row);
+            else shifts.addAll(expanded);
         }
-    }
+        // 2) 줄마다 검사하고, 법정 한도 등 여러 줄이 얽힌 위반은 뒤의 줄부터 버린다
+        Checked checked = check(ctx, shifts);
+        violations.addAll(checked.violations);
+        violations.forEach(v -> log.warn("AI line rejected: storeId={} month={} reason={}", ctx.storeId(), ctx.month(), v));
+        List<AcceptedLine> ai = new ArrayList<>(checked.lines);
+        int removed = violations.size() + dropUntilValid(ctx, ai);
 
-    /** 더 고쳐 달라고 하지 않고 끝낸다: 규칙을 어긴 줄을 빼고 남은 근무로 결과를 만든다. */
-    private Result settle(AiContext ctx, Checked checked, AiOutput out, int calls, int corrections, long t0) {
-        List<AcceptedLine> kept = new ArrayList<>(checked.lines);
-        checked.violations.forEach(v -> log.warn("AI line rejected: storeId={} month={} reason={}",
-                ctx.storeId(), ctx.month(), v));
-        int removed = dropUntilValid(ctx, kept);
-        List<ShiftValidator.Violation> left = collectViolations(ctx, kept);
+        // 3) AI 근무를 깔고 고정 직원과 남은 필요 인원은 규칙 생성기가 채운다
+        RuleScheduleGenerator.Result filled = RuleScheduleGenerator.generate(ctx, ai);
+        List<AcceptedLine> lines = new ArrayList<>(filled.lines());
+        removed += dropUntilValid(ctx, lines);
+        List<ShiftValidator.Violation> left = collectViolations(ctx, lines);
         if (!left.isEmpty()) { // 위 루프가 풀지 못한 위반(blockIds 없음 등)은 하드 제약을 어긴 채 저장하지 않는다
             left.forEach(v -> log.warn("AI schedule violation remains: storeId={} month={} reason={}",
                     ctx.storeId(), ctx.month(), v.message()));
             throw new ApiException(HttpStatus.UNPROCESSABLE_ENTITY,
                     "AI가 조건에 맞는 근무를 만들지 못했습니다. 조건을 확인하고 다시 시도하세요.");
         }
-        log.warn("AI schedule still violating after {} corrections; dropped {} lines of {}. promptVersion={} ms={}",
-                corrections, removed + checked.violations.size(), kept.size() + removed + checked.violations.size(),
-                AiPromptBuilder.PROMPT_VERSION, clock.getAsLong() - t0);
-        int unfilled = out.unfilled() == null ? 0 : out.unfilled().size();
-        return new Result(kept, out.notes(), unfilled, removed + checked.violations.size(), calls, corrections);
+        log.info("AI schedule: promptVersion={} calls={} rows={} aiLines={} total={} removed={} unfilled={} ms={}",
+                AiPromptBuilder.PROMPT_VERSION, parsed.calls, parsed.output.rows().size(), ai.size(), lines.size(), removed,
+                filled.unfilledCount(), clock.getAsLong() - t0);
+        return new Result(lines, parsed.output.notes(), filled.unfilledCount(), removed, ai.size(), parsed.calls);
+    }
+
+    /** "요일 staffId 파트id" / "요일 staffId HH:MM-HH:MM" 한 줄을 그 달의 같은 요일 날짜마다 펼친다. 읽지 못하면 null */
+    static List<AiOutput.AiShift> expand(AiContext ctx, String row) {
+        String[] f = row == null ? new String[0] : row.trim().split("\\s+");
+        if (f.length != 3) return null;
+        Weekday wd;
+        long staffId;
+        try {
+            wd = Weekday.valueOf(f[0].toUpperCase(Locale.ROOT));
+            staffId = Long.parseLong(f[1].replace("#", ""));
+        } catch (IllegalArgumentException e) { // NumberFormatException 포함
+            return null;
+        }
+        StaffInfo st = ctx.staff().get(staffId);
+        int dash = f[2].indexOf('-');
+        List<AiOutput.AiShift> out = new ArrayList<>();
+        for (LocalDate d = ctx.month().atDay(1); !d.isAfter(ctx.month().atEndOfMonth()); d = d.plusDays(1)) {
+            if (Weekday.of(d.getDayOfWeek()) != wd || (st != null && st.daysOff().contains(d))) continue;
+            out.add(dash > 0
+                    ? new AiOutput.AiShift(staffId, d.toString(), f[2].substring(0, dash), f[2].substring(dash + 1), null)
+                    : new AiOutput.AiShift(staffId, d.toString(), null, null, f[2]));
+        }
+        return out;
     }
 
     // ---------------------------------------------------------------- 호출 + 파싱 (형식 오류는 1회 재요청)
@@ -169,7 +162,7 @@ public class AiSchedulePipeline {
                 json = json.replaceFirst("^```(?:json)?\\s*", "").replaceFirst("\\s*```$", "");
             }
             AiOutput out = mapper.readValue(json, AiOutput.class);
-            if (out == null || out.shifts() == null) return null;
+            if (out == null || out.rows() == null) return null;
             return out;
         } catch (RuntimeException e) {
             String clipped = raw.length() > 200 ? raw.substring(0, 200) : raw;
@@ -181,12 +174,12 @@ public class AiSchedulePipeline {
 
     // ---------------------------------------------------------------- 줄 단위 검사 (api-spec toShifts + R-01)
 
-    private Checked check(AiContext ctx, AiOutput out) {
+    private Checked check(AiContext ctx, List<AiOutput.AiShift> shifts) {
         List<AcceptedLine> lines = new ArrayList<>();
         List<String> violations = new ArrayList<>();
         Set<String> seen = new HashSet<>();
 
-        for (AiOutput.AiShift s : out.shifts()) {
+        for (AiOutput.AiShift s : shifts) {
             String tag = "#" + s.staffId() + " " + s.date();
             StaffInfo st = s.staffId() == null ? null : ctx.staff().get(s.staffId());
             if (st == null) {
@@ -214,23 +207,18 @@ public class AiSchedulePipeline {
             int end;
             Long partId = null;
             if (st.fullTime()) {
-                int[] fixed = st.fixedByDay().get(wd);
-                if (fixed != null) {
-                    start = fixed[0];
-                    end = fixed[1];
-                } else if (!st.fixedByDay().isEmpty()) {
-                    violations.add(tag + ": 고정 근무가 없는 쉬는 요일입니다.");
+                if (!st.fixedByDay().isEmpty()) {
+                    violations.add(tag + ": 고정 출퇴근 시각이 있는 직원은 서버가 배치합니다.");
                     continue;
-                } else {
-                    try {
-                        LocalTime a = TimeText.parse(s.start());
-                        LocalTime b = TimeText.parse(s.end());
-                        start = snap15(Minutes.ofStart(a));
-                        end = snap15(Minutes.ofEnd(a, b));
-                    } catch (RuntimeException e) {
-                        violations.add(tag + ": 출퇴근 시각 형식이 올바르지 않습니다. (HH:MM)");
-                        continue;
-                    }
+                }
+                try {
+                    LocalTime a = TimeText.parse(s.start());
+                    LocalTime b = TimeText.parse(s.end());
+                    start = snap15(Minutes.ofStart(a));
+                    end = snap15(Minutes.ofEnd(a, b));
+                } catch (RuntimeException e) {
+                    violations.add(tag + ": 출퇴근 시각 형식이 올바르지 않습니다. (HH:MM)");
+                    continue;
                 }
                 if (start % 15 != 0 || end % 15 != 0) {
                     violations.add(tag + ": 직원 출퇴근 시각은 15분 단위여야 합니다.");
