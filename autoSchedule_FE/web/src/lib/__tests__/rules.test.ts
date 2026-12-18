@@ -97,6 +97,9 @@ describe('매장 설정 검증', () => {
     const late = { ...seedStore.parts[2], end: '23:00' };
     expect(storeError({ ...seedStore, parts: [late] })).toBeNull();
     expect(storeError({ ...seedStore, parts: [{ ...late, name: ' ' }] })).toMatch('이름');
+    // 익일 마감 파트(30:00 = 익일 06:00)는 통과, 24시간 넘으면 막는다
+    expect(storeError({ ...seedStore, parts: [{ ...late, start: '22:00', end: '30:00' }] })).toBeNull();
+    expect(storeError({ ...seedStore, parts: [{ ...late, start: '06:00', end: '31:00' }] })).toMatch('24시간');
   });
 });
 
